@@ -123,6 +123,106 @@ export type IntegrationIn = {
   token?: string
 }
 
+/**
+ * One assistant conversation. `GET /api/assistant/conversations` returns these
+ * with `model` (not provider_id/model strings) and no `history`; the full
+ * `messages` (and usage/plan) come from `GET /api/assistant/conversations/{id}`.
+ */
+export type Conversation = {
+  id: string
+  title: string
+  model: ModelRef | null
+  created_at: string
+  updated_at: string
+}
+
+/** One part of a chat message: text, reasoning, or a tool call/result. */
+export type ChatPart = {
+  type: "text" | "reasoning" | "tool"
+  text?: string | null
+  tool_call_id?: string | null
+  tool_name?: string | null
+  args?: unknown
+  result?: string | null
+  error?: string | null
+  state?: "running" | "done" | "error" | "approval" | "question" | "denied" | null
+  summary?: string | null
+  destructive?: boolean
+  job_id?: string | null
+  draft?: boolean
+}
+
+export type ChatMessage = {
+  id: string
+  role: "user" | "assistant"
+  parts: ChatPart[]
+}
+
+export type ChatUsage = {
+  input_tokens: number
+  output_tokens: number
+  cost: number | null
+}
+
+export type PlanStep = {
+  id: string
+  content: string
+  status: "pending" | "in_progress" | "completed" | "cancelled" | "blocked"
+  active_form: string
+}
+
+/** Everything the assistant detail endpoint returns for one conversation. */
+export type ConversationDetail = {
+  id: string
+  title: string
+  model: ModelRef | null
+  created_at: string
+  updated_at: string
+  messages: ChatMessage[]
+  running: boolean
+  naming: boolean
+  usage: ChatUsage
+  spend_limit_usd: number | null
+  plan: PlanStep[]
+}
+
+/** A saved conversation plus its detail (the list returns Conversation). */
+export type ConversationWithDetail = Conversation & ConversationDetail
+
+/** One tool call waiting on the admin's Approve/Deny (from the `approval` event). */
+export type ApprovalCall = {
+  id: string
+  name: string
+  args: unknown
+  summary: string
+  destructive: boolean
+}
+
+/** The SSE stream events a reply (or an approvals answer) emits. */
+export type AssistantEvent =
+  | { event: "text"; data: { delta: string; new?: boolean } }
+  | { event: "reasoning"; data: { delta: string; new?: boolean } }
+  | {
+      event: "tool-call"
+      data: { id: string; name: string; args: unknown }
+    }
+  | {
+      event: "tool-result"
+      data: { id: string; result?: string | null; error?: string | null; denied?: boolean }
+    }
+  | {
+      event: "approval"
+      data: { calls: ApprovalCall[] }
+    }
+  | { event: "question"; data: { ids: string[] } }
+  | { event: "plan"; data: { steps: PlanStep[] } }
+  | { event: "job"; data: { id: string; job_id: string; title: string } }
+  | { event: "title"; data: { title: string } }
+  | { event: "usage"; data: ChatUsage }
+  | { event: "stopped"; data: Record<string, never> }
+  | { event: "error"; data: { message: string } }
+  | { event: "done"; data: Record<string, never> }
+
 /** A user row returned by /api/users. */
 export type UserRow = {
   id: number
@@ -189,6 +289,14 @@ export type Schemas = {
   IntegrationKindOut: IntegrationKindOut
   IntegrationOut: IntegrationOut
   IntegrationIn: IntegrationIn
+  Conversation: Conversation
+  ConversationDetail: ConversationDetail
+  ChatMessage: ChatMessage
+  ChatPart: ChatPart
+  PlanStep: PlanStep
+  ChatUsage: ChatUsage
+  ApprovalCall: ApprovalCall
+  AssistantEvent: AssistantEvent
   UserRow: UserRow
   Capability: Capability
   CapabilityManifest: CapabilityManifest
@@ -261,6 +369,7 @@ async function request<T = unknown>(
   }
 
   let data: T | null = null
+
   const contentType = response.headers.get("content-type") ?? ""
   if (contentType.includes("application/json")) {
     try {
