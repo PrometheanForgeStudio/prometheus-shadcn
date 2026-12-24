@@ -10,8 +10,10 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlmodel import select
 
+from prometheus import audit
 from prometheus.auth.deps import Authed, DbSession, AdminUser, require_admin
-from prometheus.db.models import User
+from prometheus.db.models import AiProvider, User
+from prometheus.assistant import settings as ai_settings
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -110,12 +112,22 @@ class AiSettings(BaseModel):
 
 
 @router.get("/ai", operation_id="getAiSettings")
-def get_ai() -> AiSettings:
+def get_ai(settings_file: SettingsStore) -> AiSettings:
     """Return host-wide AI settings."""
-    return AiSettings()
+    return ai_settings.load(settings_file)
 
 
 @router.put("/ai", operation_id="setAiSettings", dependencies=[require_admin])
-def set_ai(_body: AiSettings, _user: AdminUser) -> AiSettings:
+def set_ai(
+    body: AiSettings, user: Authed, db: DbSession, settings_file: SettingsStore
+) -> AiSettings:
     """Save host-wide AI settings (admins only)."""
-    return AiSettings()
+    for ref in (body.default_model, body.title_model, body.advisor_model):
+        if ref is not None and db.get(AiProvider, ref.provider_id) is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "No such provider")
+    before = ai_settings.load(settings_file)
+    ai_settings.save(settings_file, body)
+    if before.default_model != body.default_model:
+        target = f"{body.default_model.provider_id}/{body.default_model.model}" if body.default_model else "off"
+        audit.record(db, user.user.username, "settings.assistant_default_model", target)
+    return body
