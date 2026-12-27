@@ -635,7 +635,8 @@
               }
             }
           }
-        }
+        },
+        "x-mcp": false
       }
     },
     "/api/jobs/{job_id}/cancel": {
@@ -1492,7 +1493,7 @@
           "assistant"
         ],
         "summary": "Send Message",
-        "description": "Events: `text` and `thinking` (more of the reply), `tool`, `tool_result`, `plan`,\n`permission` and `permission_done` (an external agent asks to use a tool), `error` and\n`done`.",
+        "description": "Events: `text` and `thinking` (more of the reply), `thought` (how long the last thinking\ntook), `tool`, `tool_output` (what a running call has printed so far), `tool_result`,\n`steps` (what a delegated helper does), `plan`, `permission` and `permission_done` (an\nexternal agent asks to use a tool), `error` and `done`.",
         "operationId": "sendChatMessage",
         "parameters": [
           {
@@ -1584,13 +1585,105 @@
         }
       }
     },
+    "/api/ai/conversations/{conversation_id}/feedback": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Rate Reply",
+        "description": "Say whether a reply was good. It is kept with the chat and sent nowhere.",
+        "operationId": "rateChatReply",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/conversations/{conversation_id}/restore": {
+      "post": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Restore Chat",
+        "description": "Drop every message after a checkpoint. What tools already changed stays changed.",
+        "operationId": "restoreChat",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/conversations/{conversation_id}/permissions": {
       "post": {
         "tags": [
           "assistant"
         ],
         "summary": "Answer Permission",
-        "description": "Allow or refuse a tool call an external agent is waiting on; its reply then goes on.",
+        "description": "Allow or refuse a tool call, or answer a question, an external agent is waiting on.",
         "operationId": "answerChatPermission",
         "parameters": [
           {
@@ -2677,6 +2770,21 @@
             },
             "type": "array",
             "title": "Parts"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "good",
+                  "bad"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
           }
         },
         "type": "object",
@@ -2750,6 +2858,20 @@
             },
             "type": "array",
             "title": "Asking"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextUse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
           }
         },
         "type": "object",
@@ -2759,7 +2881,9 @@
           "messages",
           "running",
           "plan",
-          "asking"
+          "asking",
+          "context",
+          "cost"
         ],
         "title": "ChatOut"
       },
@@ -2770,7 +2894,8 @@
             "enum": [
               "text",
               "thinking",
-              "tool"
+              "tool",
+              "file"
             ],
             "title": "Type"
           },
@@ -2812,7 +2937,8 @@
                 "enum": [
                   "pending",
                   "done",
-                  "denied"
+                  "denied",
+                  "error"
                 ]
               },
               {
@@ -2834,6 +2960,50 @@
               }
             ],
             "title": "Questions"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Source"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "default": ""
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds"
           }
         },
         "type": "object",
@@ -2862,6 +3032,11 @@
           "multi_select": {
             "type": "boolean",
             "title": "Multi Select"
+          },
+          "custom": {
+            "type": "boolean",
+            "title": "Custom",
+            "default": true
           }
         },
         "type": "object",
@@ -2872,6 +3047,53 @@
           "multi_select"
         ],
         "title": "ChatQuestion"
+      },
+      "ChatStep": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "args": {
+            "type": "string",
+            "title": "Args",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "done",
+              "error"
+            ],
+            "title": "Status",
+            "default": "running"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ChatStep",
+        "description": "A call a helper the assistant delegated to made."
+      },
+      "ContextUse": {
+        "properties": {
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "used",
+          "limit"
+        ],
+        "title": "ContextUse"
       },
       "Credentials": {
         "properties": {
@@ -2892,6 +3114,36 @@
           "password"
         ],
         "title": "Credentials"
+      },
+      "FeedbackIn": {
+        "properties": {
+          "turn": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Turn"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "good",
+                  "bad"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn",
+          "rating"
+        ],
+        "title": "FeedbackIn"
       },
       "HTTPValidationError": {
         "properties": {
@@ -3228,6 +3480,40 @@
                 "type": "null"
               }
             ]
+          },
+          "thinking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "off",
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking"
+          },
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/Picture"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Pictures"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/TextFile"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Files"
           }
         },
         "type": "object",
@@ -3268,6 +3554,10 @@
             "type": "string",
             "title": "Name"
           },
+          "full_control": {
+            "type": "boolean",
+            "title": "Full Control"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -3294,6 +3584,7 @@
         "required": [
           "id",
           "name",
+          "full_control",
           "created_at",
           "last_used_at",
           "token"
@@ -3466,15 +3757,49 @@
           },
           "approved": {
             "type": "boolean",
-            "title": "Approved"
+            "title": "Approved",
+            "default": false
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QuestionAnswer"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers"
           }
         },
         "type": "object",
         "required": [
-          "call_id",
-          "approved"
+          "call_id"
         ],
         "title": "PermissionIn"
+      },
+      "Picture": {
+        "properties": {
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 6990510,
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "media_type",
+          "data"
+        ],
+        "title": "Picture"
       },
       "PlanStep": {
         "properties": {
@@ -3811,7 +4136,7 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 6,
+            "maxItems": 100,
             "title": "Selected"
           },
           "custom": {
@@ -3833,6 +4158,20 @@
         ],
         "title": "QuestionAnswer"
       },
+      "RestoreIn": {
+        "properties": {
+          "keep": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Keep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keep"
+        ],
+        "title": "RestoreIn"
+      },
       "SetupRequest": {
         "properties": {
           "username": {
@@ -3853,6 +4192,30 @@
         ],
         "title": "SetupRequest"
       },
+      "Source": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "Source"
+      },
       "SystemSettings": {
         "properties": {
           "terminal_enabled": {
@@ -3864,6 +4227,28 @@
         "type": "object",
         "title": "SystemSettings"
       },
+      "TextFile": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n:]+$",
+            "title": "Name"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 100000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "text"
+        ],
+        "title": "TextFile"
+      },
       "TokenIn": {
         "properties": {
           "name": {
@@ -3871,6 +4256,11 @@
             "maxLength": 64,
             "minLength": 1,
             "title": "Name"
+          },
+          "full_control": {
+            "type": "boolean",
+            "title": "Full Control",
+            "default": false
           }
         },
         "type": "object",
@@ -3888,6 +4278,10 @@
           "name": {
             "type": "string",
             "title": "Name"
+          },
+          "full_control": {
+            "type": "boolean",
+            "title": "Full Control"
           },
           "created_at": {
             "type": "string",
@@ -3911,6 +4305,7 @@
         "required": [
           "id",
           "name",
+          "full_control",
           "created_at",
           "last_used_at"
         ],

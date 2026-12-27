@@ -620,9 +620,10 @@ export interface paths {
         put?: never;
         /**
          * Send Message
-         * @description Events: `text` and `thinking` (more of the reply), `tool`, `tool_result`, `plan`,
-         *     `permission` and `permission_done` (an external agent asks to use a tool), `error` and
-         *     `done`.
+         * @description Events: `text` and `thinking` (more of the reply), `thought` (how long the last thinking
+         *     took), `tool`, `tool_output` (what a running call has printed so far), `tool_result`,
+         *     `steps` (what a delegated helper does), `plan`, `permission` and `permission_done` (an
+         *     external agent asks to use a tool), `error` and `done`.
          */
         post: operations["sendChatMessage"];
         delete?: never;
@@ -651,6 +652,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/conversations/{conversation_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rate Reply
+         * @description Say whether a reply was good. It is kept with the chat and sent nowhere.
+         */
+        post: operations["rateChatReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/conversations/{conversation_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Chat
+         * @description Drop every message after a checkpoint. What tools already changed stays changed.
+         */
+        post: operations["restoreChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/conversations/{conversation_id}/permissions": {
         parameters: {
             query?: never;
@@ -662,7 +703,7 @@ export interface paths {
         put?: never;
         /**
          * Answer Permission
-         * @description Allow or refuse a tool call an external agent is waiting on; its reply then goes on.
+         * @description Allow or refuse a tool call, or answer a question, an external agent is waiting on.
          */
         post: operations["answerChatPermission"];
         delete?: never;
@@ -1097,6 +1138,8 @@ export interface components {
             role: "user" | "assistant";
             /** Parts */
             parts: components["schemas"]["ChatPart"][];
+            /** Rating */
+            rating?: ("good" | "bad") | null;
         };
         /** ChatOption */
         ChatOption: {
@@ -1118,6 +1161,9 @@ export interface components {
             plan: components["schemas"]["PlanStep"][];
             /** Asking */
             asking: components["schemas"]["ChatPart"][];
+            context: components["schemas"]["ContextUse"] | null;
+            /** Cost */
+            cost: number;
         };
         /** ChatPart */
         ChatPart: {
@@ -1125,7 +1171,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "text" | "thinking" | "tool";
+            type: "text" | "thinking" | "tool" | "file";
             /**
              * Text
              * @default
@@ -1149,9 +1195,20 @@ export interface components {
             /** Result */
             result?: string | null;
             /** Status */
-            status?: ("pending" | "done" | "denied") | null;
+            status?: ("pending" | "done" | "denied" | "error") | null;
             /** Questions */
             questions?: components["schemas"]["ChatQuestion"][] | null;
+            /** Sources */
+            sources?: components["schemas"]["Source"][] | null;
+            /** Steps */
+            steps?: components["schemas"]["ChatStep"][] | null;
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /** Seconds */
+            seconds?: number | null;
         };
         /** ChatQuestion */
         ChatQuestion: {
@@ -1163,6 +1220,37 @@ export interface components {
             options: components["schemas"]["ChatOption"][];
             /** Multi Select */
             multi_select: boolean;
+            /**
+             * Custom
+             * @default true
+             */
+            custom: boolean;
+        };
+        /**
+         * ChatStep
+         * @description A call a helper the assistant delegated to made.
+         */
+        ChatStep: {
+            /** Name */
+            name: string;
+            /**
+             * Args
+             * @default
+             */
+            args: string;
+            /**
+             * Status
+             * @default running
+             * @enum {string}
+             */
+            status: "running" | "done" | "error";
+        };
+        /** ContextUse */
+        ContextUse: {
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number;
         };
         /** Credentials */
         Credentials: {
@@ -1170,6 +1258,13 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /** FeedbackIn */
+        FeedbackIn: {
+            /** Turn */
+            turn: number;
+            /** Rating */
+            rating: ("good" | "bad") | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1272,6 +1367,12 @@ export interface components {
             /** Text */
             text: string;
             model?: components["schemas"]["ModelRef"] | null;
+            /** Thinking */
+            thinking?: ("auto" | "off" | "low" | "medium" | "high") | null;
+            /** Pictures */
+            pictures?: components["schemas"]["Picture"][];
+            /** Files */
+            files?: components["schemas"]["TextFile"][];
         };
         /** ModelRef */
         ModelRef: {
@@ -1286,6 +1387,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Full Control */
+            full_control: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1350,8 +1453,20 @@ export interface components {
         PermissionIn: {
             /** Call Id */
             call_id: string;
-            /** Approved */
+            /**
+             * Approved
+             * @default false
+             */
             approved: boolean;
+            /** Answers */
+            answers?: components["schemas"]["QuestionAnswer"][] | null;
+        };
+        /** Picture */
+        Picture: {
+            /** Media Type */
+            media_type: string;
+            /** Data */
+            data: string;
         };
         /** PlanStep */
         PlanStep: {
@@ -1478,12 +1593,24 @@ export interface components {
             /** Custom */
             custom?: string | null;
         };
+        /** RestoreIn */
+        RestoreIn: {
+            /** Keep */
+            keep: number;
+        };
         /** SetupRequest */
         SetupRequest: {
             /** Username */
             username: string;
             /** Password */
             password: string;
+        };
+        /** Source */
+        Source: {
+            /** Url */
+            url: string;
+            /** Title */
+            title?: string | null;
         };
         /** SystemSettings */
         SystemSettings: {
@@ -1493,10 +1620,22 @@ export interface components {
              */
             terminal_enabled: boolean;
         };
+        /** TextFile */
+        TextFile: {
+            /** Name */
+            name: string;
+            /** Text */
+            text: string;
+        };
         /** TokenIn */
         TokenIn: {
             /** Name */
             name: string;
+            /**
+             * Full Control
+             * @default false
+             */
+            full_control: boolean;
         };
         /** TokenOut */
         TokenOut: {
@@ -1504,6 +1643,8 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Full Control */
+            full_control: boolean;
             /**
              * Created At
              * Format: date-time
@@ -2849,6 +2990,72 @@ export interface operations {
                 content: {
                     "text/event-stream": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rateChatReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restoreChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

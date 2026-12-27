@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation"
 import { useTranslation } from "react-i18next"
 
+import { FEATURES } from "@/features"
 import { APP } from "@/lib/app"
 import { titleKeyForPath } from "@/components/nav"
 import { Separator } from "@workspace/ui/components/separator"
@@ -20,6 +21,11 @@ export function SiteHeader() {
         <h1 className="font-heading text-base font-bold">
           {titleKey ? t(titleKey) : APP.name}
         </h1>
+        <div className="ml-auto flex items-center gap-2">
+          {FEATURES.flatMap((f) => f.header ?? []).map((Control, i) => (
+            <Control key={i} />
+          ))}
+        </div>
       </div>
     </header>
   )
