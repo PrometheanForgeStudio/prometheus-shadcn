@@ -9,6 +9,7 @@ chat someone else answered in between, gets the earlier conversation as text.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -18,6 +19,7 @@ import shlex
 import shutil
 import signal
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -26,6 +28,7 @@ from typing import Any
 import acp
 from acp import schema
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -35,14 +38,15 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai_harness.ask_user import TOOL_NAME as QUESTION_TOOL
 from sqlmodel import Session
 
 from prometheus import __version__, audit, mcp_server, processes, workspace
-from prometheus.assistant import harness, history
+from prometheus.assistant import harness, history, questions
 from prometheus.assistant.providers import ProviderError
 from prometheus.assistant.turns import Emit
 from prometheus.identity import APP
-from prometheus.tooling import ToolContext
+from prometheus.tooling import LocalMcp, ToolContext
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +62,7 @@ STORED_CHARS = 20_000
 REPLAY_CHARS = 30_000
 LISTED_FOR = 600
 """Seconds a model list is reused, because getting one starts the agent."""
+SEARCH_PLUGIN = Path(__file__).with_name("opencode_search.js")
 
 
 def argv(command: str) -> list[str]:
@@ -74,6 +79,22 @@ def argv(command: str) -> list[str]:
     return [program, *parts[1:]]
 
 
+def add_search_tool(command: str, cwd: Path) -> None:
+    """Give OpenCode a `search` tool its models can call. The protocol has no way to pass a
+    tool, and OpenCode's background server doesn't see our environment, so it is a plugin
+    file in the folder the agent works in."""
+    if Path(next(iter(shlex.split(command)), "")).stem != "opencode":
+        return
+    source = SEARCH_PLUGIN.read_text(encoding="utf-8")
+    target = cwd / ".opencode" / "plugins" / "app-tool-search.js"
+    try:
+        if not target.is_file() or target.read_text(encoding="utf-8") != source:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source, encoding="utf-8")
+    except OSError:
+        log.warning("couldn't add the search tool in %s", cwd, exc_info=True)
+
+
 @dataclass(frozen=True)
 class Agent:
     """The agent a chat uses."""
@@ -88,36 +109,39 @@ class Agent:
     """What that endpoint offers. It all only reads, so none of it needs the admin."""
     asks: Asks | None = None
     """Where permission requests wait. None denies them all: nobody is there."""
+    local_mcp: tuple[LocalMcp, ...] = ()
+    """MCP servers installed here; the agent is given them, and uses their tools without asking."""
 
 
 class Asks:
-    """Permission requests waiting for the admin, per conversation."""
+    """Permission requests and questions waiting for the admin, per conversation."""
 
     def __init__(self) -> None:
-        self._waiting: dict[str, dict[str, tuple[history.ChatPart, asyncio.Future[bool]]]] = {}
+        self._waiting: dict[str, dict[str, tuple[history.ChatPart, asyncio.Future[Any]]]] = {}
 
     def waiting(self, conversation_id: str) -> list[history.ChatPart]:
         return [part for part, _ in self._waiting.get(conversation_id, {}).values()]
 
-    def answer(self, conversation_id: str, call_id: str, approved: bool) -> str | None:
+    def answer(self, conversation_id: str, call_id: str, given: Any) -> str | None:
         """The tool's name, or None if nothing was waiting under that id."""
         found = self._waiting.get(conversation_id, {}).get(call_id)
         if found is None or found[1].done():
             return None
-        found[1].set_result(approved)
+        found[1].set_result(given)
         return found[0].name
 
     async def wait(
         self, conversation_id: str, part: history.ChatPart, announce: Callable[[], None]
-    ) -> bool:
-        future: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+    ) -> Any:
+        """What the admin answered, or None if nobody did in time."""
+        future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
         here = self._waiting.setdefault(conversation_id, {})
         here[part.id] = (part, future)
         announce()
         try:
             return await asyncio.wait_for(future, ANSWER_TIMEOUT)
         except TimeoutError:
-            return False
+            return None
         finally:
             here.pop(part.id, None)
             if not here:
@@ -129,7 +153,7 @@ class Asks:
 
 @contextlib.asynccontextmanager
 async def _connect(
-    command: str, cwd: Path, client: Any
+    command: str, cwd: Path, client: Any, asks: bool = False
 ) -> AsyncIterator[tuple[Any, schema.InitializeResponse]]:
     """Start the agent and shake hands. It and its children are killed on the way out."""
     try:
@@ -155,11 +179,19 @@ async def _connect(
             del errors[:-4000]
 
     drained = asyncio.create_task(drain())
-    connection = acp.connect_to_agent(client, process.stdin, process.stdout)
+    # Questions are still an unstable part of the protocol.
+    connection = acp.connect_to_agent(
+        client, process.stdin, process.stdout, use_unstable_protocol=True
+    )
+    # Only said when someone is there to answer.
+    can_ask = schema.ClientCapabilities(
+        elicitation=schema.ElicitationCapabilities(form=schema.ElicitationFormCapabilities())
+    )
     try:
         async with asyncio.timeout(START_TIMEOUT):
             hello = await connection.initialize(
                 protocol_version=acp.PROTOCOL_VERSION,
+                client_capabilities=can_ask if asks else None,
                 client_info=schema.Implementation(name=APP.slug, version=__version__),
             )
         yield connection, hello
@@ -182,9 +214,7 @@ async def _connect(
 
 
 def _model_option(options: Sequence[Any] | None) -> Any | None:
-    return next(
-        (o for o in options or () if o.category == "model" and hasattr(o, "options")), None
-    )
+    return next((o for o in options or () if o.category == "model" and hasattr(o, "options")), None)
 
 
 def _values(option: Any) -> list[str]:
@@ -215,10 +245,8 @@ async def list_models(command: str, data_dir: Path, fresh: bool = False) -> list
     """The agent's own models, its configured one first. Raises ProviderError."""
     if not fresh and (found := _listed.get(command)) and time.monotonic() - found[0] < LISTED_FOR:
         return found[1]
-    cwd = workspace.root(data_dir)
-    async with _connect(command, cwd, _Silent()) as (connection, _), asyncio.timeout(
-        START_TIMEOUT
-    ):
+    cwd = workspace.agent_root(data_dir)
+    async with _connect(command, cwd, _Silent()) as (connection, _), asyncio.timeout(START_TIMEOUT):
         session = await connection.new_session(cwd=str(cwd), mcp_servers=[])
         option = _model_option(session.config_options)
     models = [DEFAULT_MODEL, *(_values(option) if option else [])]
@@ -302,6 +330,11 @@ class Reply:
     prompt: str
     emit: Emit
     session_id: str | None = None
+    attachments: list[str | BinaryContent] = field(default_factory=list)
+    plan: list[dict[str, str]] | None = None
+    """The agent's own steps, if it says."""
+    window: dict[str, int] | None = None
+    """Tokens in the agent's context and how many fit, if it says."""
     cost: float = 0
     """What this reply added, in US dollars, if the agent says."""
     session_cost: float = 0
@@ -313,30 +346,59 @@ class Reply:
     """The names the agent calls the app's tools by, once it has been given them."""
 
     async def run(self) -> None:
-        cwd = workspace.root(self.context.data_dir)
+        cwd = workspace.agent_root(self.context.data_dir)
+        add_search_tool(self.agent.command, cwd)
         with self._tools() as servers:
-            async with _connect(self.agent.command, cwd, self) as (connection, hello):
+            asks = self.agent.asks is not None
+            async with _connect(self.agent.command, cwd, self, asks) as (connection, hello):
                 can = hello.agent_capabilities
                 if not (can and can.mcp_capabilities and can.mcp_capabilities.http):
                     servers = []
-                if servers:
-                    # Exact names: another server could be called like this app.
-                    self._app_tools = frozenset(
-                        f"mcp__{server}{separator}{tool}"
-                        for server in (APP.slug, APP.slug.replace("-", "_"))
-                        for separator in ("_", "__")
-                        for tool in self.agent.mcp_tools
-                    )
+                offered = [(APP.slug, self.agent.mcp_tools)] if servers else []
+                # Stdio servers are part of the protocol: every agent takes them.
+                for server in self.agent.local_mcp:
+                    servers = [
+                        *servers,
+                        schema.McpServerStdio(
+                            name=server.name, command=server.command, args=[], env=[]
+                        ),
+                    ]
+                    offered.append((server.name, server.tools))
+                # Exact names: another server could be called like one of these.
+                self._app_tools = frozenset(
+                    f"mcp__{name}{separator}{tool}"
+                    for server, tools in offered
+                    for name in (server, server.replace("-", "_"))
+                    for separator in ("_", "__")
+                    for tool in tools
+                )
                 async with asyncio.timeout(START_TIMEOUT):
                     options, resumed = await self._open(connection, can, str(cwd), servers)
                     await self._pick_model(connection, options)
                 text = self.prompt if resumed else self._with_context()
+                text = "\n\n".join([text, *(a for a in self.attachments if isinstance(a, str))])
+                pictures = [a for a in self.attachments if isinstance(a, BinaryContent)]
+                if pictures and not (
+                    can and can.prompt_capabilities and can.prompt_capabilities.image
+                ):
+                    self.emit("error", "This agent takes no pictures; only the text was sent")
+                    pictures = []
                 self._listening = True
                 try:
                     async with asyncio.timeout(REPLY_TIMEOUT):
                         done = await connection.prompt(
                             session_id=self.session_id,
-                            prompt=[schema.TextContentBlock(type="text", text=text)],
+                            prompt=[
+                                schema.TextContentBlock(type="text", text=text),
+                                *(
+                                    schema.ImageContentBlock(
+                                        type="image",
+                                        data=base64.b64encode(p.data).decode("ascii"),
+                                        mime_type=p.media_type,
+                                    )
+                                    for p in pictures
+                                ),
+                            ],
                         )
                 except asyncio.CancelledError:
                     with contextlib.suppress(Exception):
@@ -407,7 +469,9 @@ class Reply:
         """The prompt, for a session that knows nothing yet."""
         intro = (
             f"You are the assistant in {APP.name}: {APP.description}. You are talking with "
-            "its admin in a chat window. Use Markdown."
+            "its admin in a chat window. Use Markdown. "
+            f"When the {APP.name} tools include list_skills, read the skill that fits a task "
+            "before you do it."
         )
         said = [
             f"{'Admin' if m.role == 'user' else 'Assistant'}: {p.text}"
@@ -435,7 +499,18 @@ class Reply:
                 self.emit("thinking" if thinking else "text", update.content.text)
         elif kind in ("tool_call", "tool_call_update"):
             self._tool(update)
-        elif kind == "usage_update" and update.cost and update.cost.currency == "USD":
+        elif kind in ("plan", "plan_update"):
+            entries = getattr(getattr(update, "plan", update), "entries", None)
+            if entries is not None:
+                self.plan = [
+                    {"id": str(i), "content": _clip(e.content), "status": e.status}
+                    for i, e in enumerate(entries[:100])
+                ]
+                self.emit("plan", self.plan)
+        elif kind == "usage_update":
+            self.window = {"used": update.used, "limit": update.size}
+            if not (update.cost and update.cost.currency == "USD"):
+                return
             self.cost += max(0, update.cost.amount - self.session_cost)
             self.session_cost = update.cost.amount
 
@@ -460,11 +535,16 @@ class Reply:
             reads_app = getattr(update, "name", None) in self._app_tools
             call = _Call(_name(update), _arguments(update), reads_app=reads_app)
             self._add(call_id, call)
+        if update.status not in ("completed", "failed") and update.content:
+            self.emit("tool_output", {"id": call_id, "result": history.text_of(_result(update))})
         if update.status in ("completed", "failed"):
             if call.outcome != "denied":
                 call.outcome = "failed" if update.status == "failed" else "success"
             call.result = _result(update) or call.result or ""
-            self.emit("tool_result", {"id": call_id, "result": history.text_of(call.result)})
+            done = {"id": call_id, "result": history.text_of(call.result)}
+            if call.outcome == "failed":
+                done["status"] = "error"
+            self.emit("tool_result", done)
 
     async def request_permission(
         self, session_id: str, tool_call: Any, options: list[Any], **_: Any
@@ -487,11 +567,12 @@ class Reply:
                 args=json.dumps(call.args, default=str),
                 status="pending",
             )
-            approved = await self.agent.asks.wait(
+            given = await self.agent.asks.wait(
                 self.conversation_id,
                 part,
                 lambda: self.emit("permission", part.model_dump()),
             )
+            approved = bool(given and given.approved)
         self.emit("permission_done", {"id": call_id})
         if not approved:
             call.outcome = "denied"
@@ -504,6 +585,47 @@ class Reply:
         return _decided(options, approved)
 
     # ----- what to keep
+
+    async def create_elicitation(self, message: str, mode: Any, **_: Any) -> Any:
+        """The agent asks the admin something; the reply waits for the answer."""
+        form = getattr(mode, "root", mode)
+        asked = questions.fields(message, getattr(form, "requested_schema", None))
+        if not asked or self.agent.asks is None:
+            return schema.DeclineElicitationResponse(action="decline")
+        shown = [f.question.model_dump() for f in asked]
+        call_id = f"question-{uuid.uuid4().hex}"
+        call = _Call(QUESTION_TOOL, {"questions": shown})
+        # Not `_add`: the card needs the questions, which the "tool" event doesn't carry.
+        self._calls[call_id] = call
+        self._items.append(call_id)
+        part = history.ChatPart(
+            type="tool",
+            id=call_id,
+            name=call.name,
+            args=json.dumps(call.args),
+            status="pending",
+            questions=[f.question for f in asked],
+        )
+        given = await self.agent.asks.wait(
+            self.conversation_id, part, lambda: self.emit("permission", part.model_dump())
+        )
+        self.emit("permission_done", {"id": call_id})
+        answers = given.answers if given else None
+        call.outcome = "success"
+        if answers is None:
+            call.result = "Skipped." if given else "Nobody answered."
+        else:
+            call.result = questions.told(asked, answers)
+        self.emit("tool_result", {"id": call_id, "result": call.result})
+        if answers is None:
+            return (
+                schema.DeclineElicitationResponse(action="decline")
+                if given
+                else schema.CancelElicitationResponse(action="cancel")
+            )
+        return schema.AcceptElicitationResponse(
+            action="accept", content=questions.content(asked, answers)
+        )
 
     def messages(self) -> list[ModelMessage]:
         """This reply in the chat's format: each tool call followed by its result."""
@@ -519,10 +641,15 @@ class Reply:
                     ]
                 )
             )
-        out.append(ModelRequest(parts=[UserPromptPart(self.prompt)]))
+        content = [self.prompt, *self.attachments] if self.attachments else self.prompt
+        out.append(ModelRequest(parts=[UserPromptPart(content)]))
         details: dict[str, Any] = {"agent": self.agent.provider_id}
         if self.session_id:
             details |= {"session": self.session_id, "cost": self.session_cost}
+        if self.window:
+            details["context"] = self.window
+        if self.plan is not None:
+            details["plan"] = self.plan
         parts: list[Any] = []
 
         def respond() -> None:

@@ -1,5 +1,6 @@
 """Replies written by another agent over ACP (a real process, see fake_agent.py)."""
 
+import json
 import shlex
 import sys
 import threading
@@ -64,6 +65,16 @@ def test_it_answers_and_resumes_its_session(admin: TestClient) -> None:
     assert parts(admin, chat)[-1] == ("assistant", "text", "fresh plain", None)
 
 
+def test_its_plan_and_a_running_commands_output_are_shown(admin: TestClient) -> None:
+    use_agent(admin)
+    chat = new_chat(admin)
+    seen = events(admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": "plan"}))
+    step = {"id": "0", "content": "Look", "status": "in_progress"}
+    assert ("plan", [step]) in seen
+    assert ("tool_output", {"id": "r1", "result": "building"}) in seen
+    assert read(admin, chat)["plan"] == [step]
+
+
 def test_a_permission_waits_for_the_admin(admin: TestClient) -> None:
     use_agent(admin)
     for approved, said, status in ((True, "Wrote it.", "done"), (False, "Left it.", "denied")):
@@ -81,18 +92,14 @@ def test_a_permission_waits_for_the_admin(admin: TestClient) -> None:
         assert read(admin, chat)["asking"] == []
 
 
-def test_a_chat_can_move_between_an_agent_and_a_model(
-    admin: TestClient, script: Script
-) -> None:
+def test_a_chat_can_move_between_an_agent_and_a_model(admin: TestClient, script: Script) -> None:
     chat = new_chat_on_model(admin)
     script.steps = ["From the model."]
     send(admin, chat, "Hi")
 
     agent = use_agent(admin)
     ref = {"provider_id": agent, "model": "default"}
-    events(
-        admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": "Hi", "model": ref})
-    )
+    events(admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": "Hi", "model": ref}))
     # A new session gets what was said before as text.
     assert parts(admin, chat)[-1] == ("assistant", "text", "fresh with history", None)
 
@@ -113,7 +120,7 @@ def test_stopping_while_it_asks_keeps_the_call_as_not_run(admin: TestClient) -> 
     send(admin, chat, "write")
     thread.join()
     [tool] = read(admin, chat)["messages"][-1]["parts"]
-    assert tool["status"] == "done" and "Interrupted" in tool["result"]
+    assert tool["status"] == "error" and "Interrupted" in tool["result"]
     assert read(admin, chat)["asking"] == []
 
 
@@ -142,3 +149,45 @@ def test_the_command_must_exist(admin: TestClient) -> None:
     assert res.status_code == 502 and "isn't installed" in res.text
     body = {"kind": "acp", "name": "Empty", "values": {}}
     assert admin.post("/api/ai/providers", json=body).status_code == 422
+
+
+def test_its_question_waits_for_the_answer(admin: TestClient) -> None:
+    use_agent(admin)
+    chat = new_chat(admin)
+    answers = [
+        {"header": "Colour", "custom": "Blue"},
+        {"header": "Question 2", "selected": ["Lid"]},
+        {"header": "Question 3", "custom": "4"},
+    ]
+    thread = reply_to_question(admin, chat, answers)
+    send(admin, chat, "question")
+    thread.join()
+    said = parts(admin, chat)[-1][2]
+    assert json.loads(said) == ["accept", {"q0__other": "Blue", "q1": ["lid"], "q2": 4}]
+
+
+def test_its_question_can_be_skipped(admin: TestClient) -> None:
+    use_agent(admin)
+    chat = new_chat(admin)
+    thread = reply_to_question(admin, chat, None)
+    send(admin, chat, "question")
+    thread.join()
+    assert json.loads(parts(admin, chat)[-1][2]) == ["decline", None]
+
+
+def reply_to_question(admin: TestClient, chat: str, answers: list | None) -> threading.Thread:
+    def run() -> None:
+        for _ in range(300):
+            if asking := read(admin, chat)["asking"]:
+                first, *_ = asking[0]["questions"]
+                assert [o["label"] for o in first["options"]] == ["Red", "Green"]
+                assert first["custom"] and not asking[0]["questions"][1]["custom"]
+                body = {"call_id": asking[0]["id"], "answers": answers}
+                res = admin.post(f"/api/ai/conversations/{chat}/permissions", json=body)
+                assert res.status_code == 204, res.text
+                return
+            time.sleep(0.1)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
