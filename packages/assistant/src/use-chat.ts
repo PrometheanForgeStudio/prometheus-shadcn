@@ -92,12 +92,18 @@ function apply(parts: ChatPart[], e: StreamEvent): ChatPart[] {
     return [...parts, { ...empty, type: e.event, text: e.data }]
   }
   if (e.event === "tool") {
-    if (parts.some((p) => p.id === e.data.id)) return parts
+    // Sent again when the agent says later what the call was given.
+    if (parts.some((p) => p.id === e.data.id))
+      return parts.map((p) => (p.id === e.data.id ? { ...p, ...e.data } : p))
     return [...parts, { ...empty, type: "tool", ...e.data }]
   }
   if (e.event === "permission") {
-    // An agent can ask under an id its tool call doesn't have.
-    if (parts.some((p) => p.id === e.data.id)) return parts
+    // An agent can ask under an id its tool call doesn't have. A question takes the place
+    // of the call that asked it.
+    if (parts.some((p) => p.id === e.data.id))
+      return e.data.questions
+        ? parts.map((p) => (p.id === e.data.id ? e.data : p))
+        : parts
     return [...parts, e.data]
   }
   if (e.event === "tool_result") {
