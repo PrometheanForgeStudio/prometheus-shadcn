@@ -2990,6 +2990,20 @@
             ],
             "title": "Steps"
           },
+          "pictures": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pictures"
+          },
           "url": {
             "type": "string",
             "title": "Url",

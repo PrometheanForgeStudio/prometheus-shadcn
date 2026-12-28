@@ -44,7 +44,8 @@
     "denied": "Denied",
     "arguments": "Arguments",
     "result": "Result",
-    "failed": "Failed"
+    "failed": "Failed",
+    "picture": "Picture {{number}}"
   },
   "thinking": "Thinking",
   "plan": "Plan",

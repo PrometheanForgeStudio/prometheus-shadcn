@@ -312,6 +312,8 @@ function Body({
     case "model":
     case "image":
     case "audio":
+    case "video":
+    case "gallery":
       return renderFile?.(block) ?? null
     case "code":
       return (
@@ -424,10 +426,6 @@ function Body({
 
 export const isUiCall = (name: string) => /(^|_)show_ui$/.test(name)
 
-/** Whether it is worth keeping beside the chat: a question alone stays in the thread. */
-export const isSurface = (call: string) =>
-  list(args(call).blocks).some((b) => record(b).type !== "form")
-
 export const surfaceTitle = (call: string) =>
   list(args(call).blocks)
     .map((b) => string(record(b).title))
@@ -484,7 +482,7 @@ function Rows({ blocks, ...shared }: { blocks: Block[] } & Shared) {
           }
         >
           {run.map((block, at) => (
-            <Section key={at} block={block} {...shared} />
+            <Section key={string(block.id) || at} block={block} {...shared} />
           ))}
         </div>
       ))}
