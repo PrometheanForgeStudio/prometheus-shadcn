@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Chạy",
+    "stop": "Dừng",
+    "note": "Tác tử đã viết mã này. Mã không đọc được Apollo, nhưng mã được viết cho mục đích đó có thể gửi nội dung trang này qua mạng.",
+    "code": "Mã"
+  },
   "title": "Trợ lý",
   "openPanel": "Mở bảng trợ lý",
   "closePanel": "Đóng bảng trợ lý",

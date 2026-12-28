@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Jalankan",
+    "stop": "Hentikan",
+    "note": "Agen yang menulis kode ini. Kode ini tidak bisa membaca Apollo, tetapi kode yang dibuat untuk itu bisa mengirim isi halaman ini lewat jaringan.",
+    "code": "Kode"
+  },
   "title": "Asisten",
   "openPanel": "Buka panel asisten",
   "closePanel": "Tutup panel asisten",

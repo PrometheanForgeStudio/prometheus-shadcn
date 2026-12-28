@@ -31,6 +31,7 @@ import {
   tasks,
   textOf,
   type Part,
+  isDrawn,
 } from "@workspace/assistant/message-parts"
 import { ChangesPart } from "@workspace/assistant/parts/changes-part"
 import { FilePart } from "@workspace/assistant/parts/file-part"
@@ -42,7 +43,7 @@ import type {
   ChatMessage,
   Rating,
 } from "@workspace/assistant/use-chat"
-import { AgentUI, isUiCall } from "@workspace/assistant/agent-ui"
+import { AgentUI } from "@workspace/assistant/agent-ui"
 import type { AssistantExtension } from "@workspace/assistant/extension"
 
 /** What can be done from inside a message. */
@@ -179,7 +180,7 @@ export function ChatMessageView({
         />
       )
     if (part.type === "tool") {
-      if (isUiCall(part.name ?? "") && part.status === "done")
+      if (isDrawn(part))
         return (
           <AgentUI
             key={part.id}

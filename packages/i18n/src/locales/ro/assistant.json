@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Rulează",
+    "stop": "Oprește",
+    "note": "Acest cod a fost scris de agent. Nu poate citi Apollo, dar un cod făcut pentru asta ar putea trimite prin rețea conținutul acestei pagini.",
+    "code": "Cod"
+  },
   "title": "Asistent",
   "openPanel": "Deschide panoul asistentului",
   "closePanel": "Închide panoul asistentului",

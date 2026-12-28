@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Uitvoeren",
+    "stop": "Stoppen",
+    "note": "De agent heeft deze code geschreven. Ze kan Apollo niet lezen, maar daarvoor gemaakte code zou de inhoud van deze pagina over het netwerk kunnen versturen.",
+    "code": "Code"
+  },
   "title": "Assistent",
   "openPanel": "Assistentpaneel openen",
   "closePanel": "Assistentpaneel sluiten",

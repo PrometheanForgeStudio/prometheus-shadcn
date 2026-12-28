@@ -1195,7 +1195,7 @@ export interface components {
             /** Result */
             result?: string | null;
             /** Status */
-            status?: ("pending" | "done" | "denied" | "error") | null;
+            status?: ("pending" | "done" | "denied" | "error" | "streaming") | null;
             /** Questions */
             questions?: components["schemas"]["ChatQuestion"][] | null;
             /** Sources */

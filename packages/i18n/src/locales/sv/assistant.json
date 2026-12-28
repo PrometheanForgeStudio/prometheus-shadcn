@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Kör",
+    "stop": "Stoppa",
+    "note": "Agenten har skrivit den här koden. Den kan inte läsa Apollo, men kod som gjorts för det skulle kunna skicka sidans innehåll över nätverket.",
+    "code": "Kod"
+  },
   "title": "Assistent",
   "openPanel": "Öppna assistentpanelen",
   "closePanel": "Stäng assistentpanelen",

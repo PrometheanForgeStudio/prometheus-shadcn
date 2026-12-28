@@ -10,6 +10,7 @@ import httpx2
 import pytest
 from conftest import add_user
 from fastapi.testclient import TestClient
+from pydantic_ai import ModelRetry, Tool
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
@@ -61,6 +62,13 @@ class Script:
             yield step
         else:
             name, args = step
+            if isinstance(args, list):  # the arguments, written a piece at a time
+                call = DeltaToolCall(name=name, json_args=args[0])
+                call.tool_call_id = f"call-{len(self.requests)}"
+                yield {0: call}
+                for piece in args[1:]:
+                    yield {0: DeltaToolCall(json_args=piece)}
+                return
             call = DeltaToolCall(name=name, json_args=json.dumps(args))
             call.tool_call_id = f"call-{len(self.requests)}"
             yield {0: call}
@@ -153,7 +161,9 @@ def test_a_change_waits_for_approval(admin: TestClient, script: Script, approved
     events(decide(admin, chat, {"call-1": approved}))
     assert update_notice(admin) is approved
     assert [p[2] for p in parts(admin, chat)] == [
-        "Turn on the notice", "set_update_notice", "Done."
+        "Turn on the notice",
+        "set_update_notice",
+        "Done.",
     ]
     status = "done" if approved else "denied"
     assert parts(admin, chat)[1] == ("assistant", "tool", "set_update_notice", status)
@@ -194,9 +204,7 @@ def test_stop_keeps_what_was_said(admin: TestClient, script: Script) -> None:
     assert admin.post(f"/api/ai/conversations/{chat}/stop").status_code == 409
 
 
-def test_a_model_error_is_reported_and_the_question_kept(
-    admin: TestClient, script: Script
-) -> None:
+def test_a_model_error_is_reported_and_the_question_kept(admin: TestClient, script: Script) -> None:
     chat = new_chat(admin)
     script.steps = ["boom", "Back again"]
     seen = send(admin, chat, "Hello?")
@@ -306,9 +314,7 @@ def set_ai(admin: TestClient, **values: object) -> None:
     assert admin.put("/api/settings/ai", json=values).status_code == 200
 
 
-def test_spend_limit(
-    admin: TestClient, script: Script, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_spend_limit(admin: TestClient, script: Script, monkeypatch: pytest.MonkeyPatch) -> None:
     def price(response: ModelResponse, **kwargs: object) -> None:
         response.usage.cost = Decimal("0.6")
 
@@ -355,9 +361,7 @@ def shell_chat(admin: TestClient, programs: list[str]) -> str:
     return chat
 
 
-def test_shell_runs_only_allowed_programs_once_approved(
-    admin: TestClient, script: Script
-) -> None:
+def test_shell_runs_only_allowed_programs_once_approved(admin: TestClient, script: Script) -> None:
     chat = shell_chat(admin, ["echo"])
     script.side_answer = "SAFE"  # the reviewer is never trusted with programs
     script.steps = [("run_program", {"argv": ["echo", "a;", "$HOME"]}), "Ran."]
@@ -379,3 +383,40 @@ def test_shell_is_not_offered_until_turned_on(admin: TestClient, script: Script)
     send(admin, chat, "Hi")
     assert "run_program" not in script.tools
     assert admin.put("/api/settings/ai", json={"shell_commands": ["rm -rf"]}).status_code == 422
+
+
+def _show(blocks: list[dict]) -> str:
+    """Stands in for a tool that draws: a text block without text is sent back."""
+    if not blocks or any(not b.get("text") for b in blocks):
+        raise ModelRetry("needs `text`")
+    return "shown"
+
+
+def _ready(context: object, args: dict, complete: bool) -> dict | None:
+    blocks = args.get("blocks") or []
+    if not complete:
+        blocks = blocks[:-1]  # the last one may still be in the writing
+    whole = [b for b in blocks if b.get("text")]
+    return {"blocks": whole} if whole else None
+
+
+def test_an_interface_is_drawn_block_by_block(admin: TestClient, script: Script) -> None:
+    admin.app.state.tools.append(
+        Tool(_show, name="show", metadata={"ready": _ready}, max_retries=3)
+    )
+    chat = new_chat(admin)
+    args = [
+        '{"blocks": [{"type": "text", "text": "One"}',
+        ', {"type": "text", "text": "Tw',
+        'o"}',
+        ', {"type": "stats"}',  # nothing to draw: not shown, and sent back
+        "]}",
+    ]
+    script.steps = [("show", args), ("show", {"blocks": []}), "Sorry"]
+    sent = send(admin, chat, "Show me")
+    drawn = [
+        [b["text"] for b in json.loads(data["args"])["blocks"]]
+        for name, data in sent
+        if name == "tool" and data.get("status") == "streaming"
+    ]
+    assert drawn == [["One"], ["One", "Two"]]

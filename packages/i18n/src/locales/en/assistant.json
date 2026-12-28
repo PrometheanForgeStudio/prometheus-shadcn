@@ -109,6 +109,12 @@
     "good": "Good response",
     "bad": "Bad response"
   },
+  "custom": {
+    "run": "Run",
+    "stop": "Stop",
+    "note": "The agent wrote this code. It can’t read Apollo, but code made to do so could send what is in this page over the network.",
+    "code": "Code"
+  },
   "checkpoint": {
     "label": "Checkpoint",
     "restore": "Restore",

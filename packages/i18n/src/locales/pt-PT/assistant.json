@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Executar",
+    "stop": "Parar",
+    "note": "O agente escreveu este código. Não consegue ler o Apollo, mas um código feito para isso poderia enviar pela rede o conteúdo desta página.",
+    "code": "Código"
+  },
   "title": "Assistente",
   "openPanel": "Abrir o painel do assistente",
   "closePanel": "Fechar o painel do assistente",

@@ -3,6 +3,11 @@ import { args, family } from "@workspace/assistant/results"
 import type { ChatMessage } from "@workspace/assistant/use-chat"
 import { isUiCall } from "@workspace/assistant/agent-ui"
 
+/** An interface the agent asked for that can be shown: whole, or what of it has arrived. */
+export const isDrawn = (part: ChatMessage["parts"][number]) =>
+  isUiCall(part.name ?? "") &&
+  (part.status === "done" || part.status === "streaming")
+
 /** The parts to draw: not the plan's calls, which show above the message box, and
  * thinking from either side of one as a single block. */
 function visible(parts: ChatMessage["parts"]) {
@@ -36,7 +41,7 @@ export function blocks(
       (part.type === "tool" &&
         !waits(part.id) &&
         // What the agent shows the person is not a step on the way.
-        !(isUiCall(part.name) && part.status === "done"))
+        !isDrawn(part))
     const last = found.at(-1)
     if (!step) found.push({ part })
     else if (last && "steps" in last) last.steps.push(part)

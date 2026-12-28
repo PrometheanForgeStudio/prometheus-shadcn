@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Esegui",
+    "stop": "Ferma",
+    "note": "Questo codice è stato scritto dall’agente. Non può leggere Apollo, ma un codice fatto apposta potrebbe inviare in rete il contenuto di questa pagina.",
+    "code": "Codice"
+  },
   "title": "Assistente",
   "openPanel": "Apri il pannello dell’assistente",
   "closePanel": "Chiudi il pannello dell’assistente",

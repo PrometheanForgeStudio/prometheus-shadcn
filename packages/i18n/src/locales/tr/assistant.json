@@ -1,4 +1,10 @@
 {
+  "custom": {
+    "run": "Çalıştır",
+    "stop": "Durdur",
+    "note": "Bu kodu ajan yazdı. Apollo’yu okuyamaz, ancak bunun için yazılmış bir kod bu sayfanın içeriğini ağ üzerinden gönderebilir.",
+    "code": "Kod"
+  },
   "title": "Asistan",
   "openPanel": "Asistan panelini aç",
   "closePanel": "Asistan panelini kapat",
