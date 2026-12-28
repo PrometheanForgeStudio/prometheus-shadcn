@@ -49,7 +49,8 @@
     "done": "Gata",
     "denied": "Refuzat",
     "arguments": "Argumente",
-    "result": "Rezultat"
+    "result": "Rezultat",
+    "picture": "Imagine {{number}}"
   },
   "thinking": "Gândire",
   "plan": "Plan",

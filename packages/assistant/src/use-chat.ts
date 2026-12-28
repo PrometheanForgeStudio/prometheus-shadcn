@@ -4,8 +4,9 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 
 import { api, errorMessage, type Schemas } from "@workspace/api-client"
+import { saveLastModel, useLastModel } from "@workspace/assistant/last-model"
 import { args } from "@workspace/assistant/results"
-import type { ModelRef } from "@workspace/assistant/use-models"
+import type { ModelRef, ProviderModels } from "@workspace/assistant/use-models"
 
 export type Conversation = Schemas["AiConversationOut"]
 export type ChatMessage = Schemas["ChatMessage"]
@@ -44,6 +45,7 @@ type StreamEvent =
         result: string
         status?: "done" | "error"
         sources?: ChatPart["sources"]
+        pictures?: string[]
       }
     }
   | { event: "thought"; data: { seconds: number } }
@@ -116,9 +118,9 @@ function apply(parts: ChatPart[], e: StreamEvent): ChatPart[] {
     return [...parts, e.data]
   }
   if (e.event === "tool_result") {
-    const { id, result, status = "done", sources = null } = e.data
+    const { id, result, status = "done", sources = null, pictures } = e.data
     return parts.map((p) =>
-      p.id === id ? { ...p, result, status, sources } : p
+      p.id === id ? { ...p, result, status, sources, pictures } : p
     )
   }
   if (e.event === "thought") {
@@ -158,12 +160,21 @@ function answered(reply: Reply, id: string): Reply {
 }
 
 /** The admin's chats and the one that is open. */
-export function useChat() {
+export function useChat(providers: ProviderModels[] | null) {
   const { t } = useTranslation("assistant")
   const [chats, setChats] = React.useState<Conversation[] | null>(null)
   const [chatId, setChatId] = React.useState<string | null>(null)
   const [chat, setChat] = React.useState<Schemas["ChatOut"] | null>(null)
+  /** The open chat's model, or the one picked for it. */
   const [model, setModel] = React.useState<ModelRef | null>(null)
+  const [fallback, setFallback] = React.useState<ModelRef | null>(null)
+  const last = useLastModel()
+  // A new chat starts with the model picked last, unless its provider is gone.
+  const current =
+    model ??
+    (providers?.some((p) => p.provider_id === last?.provider_id)
+      ? last
+      : fallback)
   const [reply, setReply] = React.useState<Reply | null>(null)
   const [errors, setErrors] = React.useState<string[]>([])
   /** The chat on screen, for answers that arrive after switching away. */
@@ -193,7 +204,7 @@ export function useChat() {
   React.useEffect(() => {
     void loadChats()
     void api.GET("/api/settings/ai").then(({ data }) => {
-      if (!open.current) setModel(data?.default_model ?? null)
+      setFallback(data?.default_model ?? null)
     })
   }, [loadChats])
 
@@ -208,6 +219,7 @@ export function useChat() {
     open.current = id
     setChatId(id)
     setChat(null)
+    setModel(null)
     setReply(null)
     setErrors([])
     if (id) void loadChat(id)
@@ -270,8 +282,8 @@ export function useChat() {
       const { data, error } = await api.POST("/api/ai/conversations", {
         body: {
           title: "New chat",
-          provider_id: model?.provider_id,
-          model: model?.model,
+          provider_id: current?.provider_id,
+          model: current?.model,
         },
       })
       if (!data) {
@@ -289,7 +301,7 @@ export function useChat() {
         params: { path: { conversation_id: id } },
         body: {
           text,
-          model,
+          model: current,
           thinking: effort === "auto" ? null : effort,
           pictures,
           files,
@@ -386,8 +398,11 @@ export function useChat() {
     chats,
     chatId,
     chat,
-    model,
-    setModel,
+    model: current,
+    setModel(ref: ModelRef) {
+      saveLastModel(ref)
+      setModel(ref)
+    },
     reply,
     errors,
     busy: reply !== null || !!chat?.running,
