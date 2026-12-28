@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "캔버스",
+    "show": "캔버스에 표시",
+    "close": "캔버스 닫기",
+    "previous": "이전 버전",
+    "next": "다음 버전",
+    "place": "{{at}} / {{count}}",
+    "shorter": "더 짧게",
+    "chart": "차트 추가",
+    "shorterAsk": "캔버스의 내용을 더 짧게 해 줘.",
+    "chartAsk": "캔버스의 내용에 차트를 추가해 줘."
+  },
   "custom": {
     "run": "실행",
     "stop": "중지",

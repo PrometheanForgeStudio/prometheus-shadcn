@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Arbetsyta",
+    "show": "Visa på arbetsytan",
+    "close": "Stäng arbetsytan",
+    "previous": "Tidigare version",
+    "next": "Senare version",
+    "place": "{{at}} av {{count}}",
+    "shorter": "Kortare",
+    "chart": "Lägg till diagram",
+    "shorterAsk": "Gör det på arbetsytan kortare.",
+    "chartAsk": "Lägg till ett diagram till det på arbetsytan."
+  },
   "custom": {
     "run": "Kör",
     "stop": "Stoppa",

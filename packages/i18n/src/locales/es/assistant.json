@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Lienzo",
+    "show": "Ver en el lienzo",
+    "close": "Cerrar el lienzo",
+    "previous": "Versión anterior",
+    "next": "Versión posterior",
+    "place": "{{at}} de {{count}}",
+    "shorter": "Más breve",
+    "chart": "Añadir un gráfico",
+    "shorterAsk": "Haz más breve lo que hay en el lienzo.",
+    "chartAsk": "Añade un gráfico a lo que hay en el lienzo."
+  },
   "custom": {
     "run": "Ejecutar",
     "stop": "Detener",

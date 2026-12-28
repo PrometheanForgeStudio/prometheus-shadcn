@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Tela",
+    "show": "Mostrar na tela",
+    "close": "Fechar a tela",
+    "previous": "Versão anterior",
+    "next": "Versão seguinte",
+    "place": "{{at}} de {{count}}",
+    "shorter": "Mais curto",
+    "chart": "Adicionar um gráfico",
+    "shorterAsk": "Deixe mais curto o que está na tela.",
+    "chartAsk": "Adicione um gráfico ao que está na tela."
+  },
   "custom": {
     "run": "Executar",
     "stop": "Parar",

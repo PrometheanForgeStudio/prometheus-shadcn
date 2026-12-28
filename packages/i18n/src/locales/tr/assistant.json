@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Tuval",
+    "show": "Tuvalde göster",
+    "close": "Tuvali kapat",
+    "previous": "Önceki sürüm",
+    "next": "Sonraki sürüm",
+    "place": "{{at}}/{{count}}",
+    "shorter": "Daha kısa",
+    "chart": "Grafik ekle",
+    "shorterAsk": "Tuvaldekini kısalt.",
+    "chartAsk": "Tuvaldekine bir grafik ekle."
+  },
   "custom": {
     "run": "Çalıştır",
     "stop": "Durdur",

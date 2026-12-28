@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Canvas",
+    "show": "Op canvas tonen",
+    "close": "Canvas sluiten",
+    "previous": "Eerdere versie",
+    "next": "Latere versie",
+    "place": "{{at}} van {{count}}",
+    "shorter": "Korter",
+    "chart": "Grafiek toevoegen",
+    "shorterAsk": "Maak wat op het canvas staat korter.",
+    "chartAsk": "Voeg een grafiek toe aan wat op het canvas staat."
+  },
   "custom": {
     "run": "Uitvoeren",
     "stop": "Stoppen",

@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Kanvas",
+    "show": "Tampilkan di kanvas",
+    "close": "Tutup kanvas",
+    "previous": "Versi sebelumnya",
+    "next": "Versi berikutnya",
+    "place": "{{at}} dari {{count}}",
+    "shorter": "Lebih singkat",
+    "chart": "Tambah grafik",
+    "shorterAsk": "Buat isi kanvas lebih singkat.",
+    "chartAsk": "Tambahkan grafik ke isi kanvas."
+  },
   "custom": {
     "run": "Jalankan",
     "stop": "Hentikan",

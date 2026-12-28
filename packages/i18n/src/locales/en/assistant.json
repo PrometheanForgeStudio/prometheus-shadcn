@@ -1,4 +1,16 @@
 {
+  "canvas": {
+    "title": "Canvas",
+    "show": "Show on canvas",
+    "close": "Close canvas",
+    "previous": "Earlier version",
+    "next": "Later version",
+    "place": "{{at}} of {{count}}",
+    "shorter": "Shorter",
+    "chart": "Add a chart",
+    "shorterAsk": "Make what is on the canvas shorter.",
+    "chartAsk": "Add a chart to what is on the canvas."
+  },
   "title": "Assistant",
   "openPanel": "Open the assistant panel",
   "closePanel": "Close the assistant panel",
