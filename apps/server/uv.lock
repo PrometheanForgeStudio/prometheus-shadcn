@@ -10,6 +10,14 @@ resolution-markers = [
     "python_full_version < '3.14' and platform_python_implementation == 'PyPy'",
 ]
 
+[manifest]
+members = [
+    "prometheus-assistant",
+    "prometheus-automation",
+    "prometheus-platform",
+    "prometheus-server",
+]
+
 [[package]]
 name = "agent-client-protocol"
 version = "1.1.0"
@@ -1316,25 +1324,82 @@ wheels = [
 ]
 
 [[package]]
-name = "prometheus-server"
+name = "prometheus-assistant"
 version = "0.1.0"
-source = { editable = "." }
+source = { editable = "packages/assistant" }
 dependencies = [
     { name = "agent-client-protocol" },
+    { name = "prometheus-platform" },
+    { name = "pydantic-ai-harness", extra = ["prompt-injection-defender", "repair-tool-arguments", "skills"] },
+    { name = "pydantic-ai-slim", extra = ["anthropic", "mcp", "openai"] },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "agent-client-protocol", specifier = ">=1.1,<2" },
+    { name = "prometheus-platform", editable = "packages/platform" },
+    { name = "pydantic-ai-harness", extras = ["prompt-injection-defender", "repair-tool-arguments", "skills"], specifier = ">=1.0,<2" },
+    { name = "pydantic-ai-slim", extras = ["anthropic", "mcp", "openai"], specifier = ">=2.84" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+
+[[package]]
+name = "prometheus-automation"
+version = "0.1.0"
+source = { editable = "packages/automation" }
+dependencies = [
+    { name = "croniter" },
+    { name = "prometheus-platform" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "croniter", specifier = ">=6" },
+    { name = "prometheus-platform", editable = "packages/platform" },
+]
+
+[[package]]
+name = "prometheus-platform"
+version = "0.1.0"
+source = { editable = "packages/platform" }
+dependencies = [
     { name = "alembic" },
     { name = "argon2-cffi" },
-    { name = "croniter" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "packaging" },
     { name = "platformdirs" },
-    { name = "pydantic-ai-harness", extra = ["prompt-injection-defender", "repair-tool-arguments", "skills"] },
-    { name = "pydantic-ai-slim", extra = ["anthropic", "mcp", "openai"] },
+    { name = "pydantic-ai-slim" },
     { name = "pydantic-settings" },
-    { name = "pyyaml" },
     { name = "sqlmodel" },
     { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.20" },
+    { name = "argon2-cffi", specifier = ">=25.1" },
+    { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "fastapi", specifier = ">=0.162" },
+    { name = "httpx2", specifier = ">=2.16.0" },
+    { name = "packaging", specifier = ">=24" },
+    { name = "platformdirs", specifier = ">=4.14" },
+    { name = "pydantic-ai-slim", specifier = ">=2.84" },
+    { name = "pydantic-settings", specifier = ">=2.16" },
+    { name = "sqlmodel", specifier = ">=0.0.50" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
+]
+
+[[package]]
+name = "prometheus-server"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "prometheus-assistant" },
+    { name = "prometheus-automation" },
+    { name = "prometheus-platform" },
 ]
 
 [package.dev-dependencies]
@@ -1346,21 +1411,9 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "agent-client-protocol", specifier = ">=1.1,<2" },
-    { name = "alembic", specifier = ">=1.20" },
-    { name = "argon2-cffi", specifier = ">=25.1" },
-    { name = "croniter", specifier = ">=6" },
-    { name = "cryptography", specifier = ">=50.0.2" },
-    { name = "fastapi", specifier = ">=0.162" },
-    { name = "httpx2", specifier = ">=2.16.0" },
-    { name = "packaging", specifier = ">=24" },
-    { name = "platformdirs", specifier = ">=4.14" },
-    { name = "pydantic-ai-harness", extras = ["prompt-injection-defender", "repair-tool-arguments", "skills"], specifier = ">=1.0,<2" },
-    { name = "pydantic-ai-slim", extras = ["anthropic", "mcp", "openai"], specifier = ">=2.84" },
-    { name = "pydantic-settings", specifier = ">=2.16" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "sqlmodel", specifier = ">=0.0.50" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.54" },
+    { name = "prometheus-assistant", editable = "packages/assistant" },
+    { name = "prometheus-automation", editable = "packages/automation" },
+    { name = "prometheus-platform", editable = "packages/platform" },
 ]
 
 [package.metadata.requires-dev]

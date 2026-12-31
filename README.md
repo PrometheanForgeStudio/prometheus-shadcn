@@ -85,10 +85,19 @@ creates the GitHub release. Installs then update with
 a release is out and shows that command. A private repo's releases aren't visible to that check,
 and its image needs `docker login ghcr.io`.
 
+## Server packages
+
+The server is three packages under `apps/server/packages`, which all add modules to the one
+`prometheus` package: `platform` (sign-in, database, settings, updates, the feature registry),
+`assistant` (chat, external agents, MCP) and `automation` (schedules and webhooks). `assistant`
+and `automation` use `platform`, never each other; a test holds that. What a package sets up
+whatever the features it registers as a `prometheus.parts` entry point. An app's own code goes
+in `apps/server/src/prometheus`: `app.json`, its tables and migrations, and its features.
+
 ## Features
 
 `apps/server/src/prometheus/app.json` lists the optional features that are on. A feature is a
-module in `apps/server/src/prometheus/features` (its routes and assistant tools) plus one in
+module in the server's `prometheus/features` (its routes and assistant tools) plus one in
 `apps/web/features` (its navigation and settings pages). An assistant tool that changes
 anything must set `requires_approval=True`.
 

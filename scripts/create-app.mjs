@@ -50,10 +50,16 @@ if (!/^[a-z][a-z0-9-]*$/.test(slug)) {
 if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) fail("--repo must look like owner/name")
 
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8")
-const available = fs
-  .readdirSync(path.join(root, "apps/server/src/prometheus/features"))
+// The app's own features, and those of the server's packages.
+const packages = path.join(root, "apps/server/packages")
+const sources = ["apps/server", ...fs.readdirSync(packages).map((p) => `apps/server/packages/${p}`)]
+const available = sources
+  .map((source) => path.join(root, source, "src/prometheus/features"))
+  .filter((folder) => fs.existsSync(folder))
+  .flatMap((folder) => fs.readdirSync(folder))
   .filter((f) => f.endsWith(".py") && f !== "__init__.py")
   .map((f) => f.slice(0, -3))
+  .sort()
 const features =
   values.features === undefined
     ? JSON.parse(read(identity)).features
@@ -188,6 +194,7 @@ the release. After that, \`docker compose pull && docker compose up -d\` updates
   \`db/app_migrations\` (see its README)
 - Your own text: \`apps/web/app-locales\` (see its README)
 - A new feature: a module in \`apps/server/src/prometheus/features\` and one in \`apps/web/features\`
+- The server's shared code: \`apps/server/packages\`; template updates change it
 `
 )
 execFileSync("git", ["init", "-q", "-b", "main"], { cwd: out })

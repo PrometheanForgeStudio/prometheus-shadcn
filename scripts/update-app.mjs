@@ -60,8 +60,17 @@ function generate(commit, app, out) {
   git(root, ["worktree", "add", "--quiet", "--detach", source, commit])
   try {
     // The app may have features of its own, or ones this version doesn't have yet.
+    const packages = path.join(source, "apps/server/packages")
+    const folders = [
+      "apps/server",
+      ...(fs.existsSync(packages) ? fs.readdirSync(packages) : []).map(
+        (p) => `apps/server/packages/${p}`
+      ),
+    ]
     const has = (feature) =>
-      fs.existsSync(path.join(source, "apps/server/src/prometheus/features", `${feature}.py`))
+      folders.some((folder) =>
+        fs.existsSync(path.join(source, folder, "src/prometheus/features", `${feature}.py`))
+      )
     const run = spawnSync(
       process.execPath,
       [
@@ -216,7 +225,9 @@ function main() {
     git(app, ["switch", "--quiet", "--create", branch])
     const pick = spawnSync(
       "git",
-      ["-C", app, "cherry-pick", "--no-commit", "--allow-empty", change],
+      // The app's own new files stay where it put them, whatever folders the template moved.
+      ["-C", app, "-c", "merge.directoryRenames=false", "cherry-pick", "--no-commit",
+        "--allow-empty", change],
       { encoding: "utf8" }
     )
     conflicts = git(app, ["diff", "--name-only", "--diff-filter=U"]).split("\n").filter(Boolean)
