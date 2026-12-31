@@ -48,6 +48,7 @@
     "running": "Läuft",
     "done": "Fertig",
     "denied": "Abgelehnt",
+    "askedBy": "{{agent}} fragt an",
     "arguments": "Argumente",
     "result": "Ergebnis",
     "picture": "Bild {{number}}"
@@ -66,5 +67,10 @@
     "other": "Oder eigene Antwort eingeben",
     "answer": "Antworten",
     "skip": "Überspringen"
+  },
+  "context": {
+    "remove": "{{name}} nicht mitsenden",
+    "add": "Diese Seite hinzufügen",
+    "references": "Verweisbare Elemente"
   }
 }

@@ -4,6 +4,7 @@ import * as React from "react"
 import { useTranslation } from "react-i18next"
 
 import { api, errorMessage, type Schemas } from "@workspace/api-client"
+import { onOpenChat, recall, remember } from "@workspace/assistant/chat-store"
 import { saveLastModel, useLastModel } from "@workspace/assistant/last-model"
 import { args } from "@workspace/assistant/results"
 import type { ModelRef, ProviderModels } from "@workspace/assistant/use-models"
@@ -25,6 +26,10 @@ export type Extras = {
 }
 
 type StreamEvent =
+  | {
+      event: "start"
+      data: { text: string | null; pictures: Picture[]; files: TextFile[] }
+    }
   | { event: "text"; data: string }
   | { event: "thinking"; data: string }
   | { event: "plan"; data: PlanStep[] }
@@ -56,27 +61,51 @@ type StreamEvent =
   | { event: "error"; data: string }
   | { event: "done"; data: null }
 
-/** Parses the reply's Server-Sent Events. */
-async function* readEvents(body: ReadableStream<Uint8Array>) {
-  const reader = body.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ""
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) return
-    const blocks = (buffer + decoder.decode(value, { stream: true })).split(
-      "\n\n"
-    )
-    buffer = blocks.pop() ?? ""
-    for (const block of blocks) {
-      const [event, data] = block.split("\ndata: ")
-      if (event && data !== undefined) {
-        yield {
-          event: event.replace("event: ", ""),
-          data: JSON.parse(data),
-        } as StreamEvent
-      }
+const EVENTS = [
+  "start",
+  "text",
+  "thinking",
+  "plan",
+  "tool",
+  "tool_result",
+  "thought",
+  "tool_output",
+  "steps",
+  "permission",
+  "permission_done",
+  "error",
+  "done",
+] as const
+
+/** How long before a stream the server refused is asked for again. */
+const RETRY = 3000
+
+/**
+ * Follows a chat's reply. The browser reconnects by itself and goes on after the last event it
+ * got; where it gives up, the reply is read again from its start. Returns how to stop.
+ */
+function follow(id: string, on: (event: StreamEvent) => void) {
+  let source: EventSource
+  let retry: ReturnType<typeof setTimeout>
+  const open = () => {
+    source = new EventSource(`/api/ai/conversations/${id}/events`)
+    for (const event of EVENTS) {
+      source.addEventListener(event, (message) => {
+        // A broken connection is also called `error`, and says nothing.
+        if (!(message instanceof MessageEvent)) {
+          if (source.readyState === EventSource.CLOSED)
+            retry = setTimeout(open, RETRY)
+          return
+        }
+        if (event === "done") source.close()
+        on({ event, data: JSON.parse(message.data) } as StreamEvent)
+      })
     }
+  }
+  open()
+  return () => {
+    clearTimeout(retry)
+    source.close()
   }
 }
 
@@ -94,6 +123,7 @@ function apply(parts: ChatPart[], e: StreamEvent): ChatPart[] {
     steps: null,
     url: "",
     seconds: null,
+    agent: "",
   }
   if (e.event === "text" || e.event === "thinking") {
     const last = parts.at(-1)
@@ -145,6 +175,9 @@ function apply(parts: ChatPart[], e: StreamEvent): ChatPart[] {
   return parts
 }
 
+/** `busy`: a reply is already being written in that chat, so the message wasn't taken. */
+export type Sent = "sent" | "busy" | "failed"
+
 type Reply = {
   prompt: string | null
   pictures: Picture[]
@@ -154,6 +187,12 @@ type Reply = {
   /** Calls an external agent is waiting for permission to make. */
   asking: string[]
 }
+
+const begun = (
+  prompt: string | null = null,
+  pictures: Picture[] = [],
+  files: TextFile[] = []
+): Reply => ({ prompt, pictures, files, parts: [], asking: [] })
 
 function answered(reply: Reply, id: string): Reply {
   return { ...reply, asking: reply.asking.filter((a) => a !== id) }
@@ -177,6 +216,8 @@ export function useChat(providers: ProviderModels[] | null) {
       : fallback)
   const [reply, setReply] = React.useState<Reply | null>(null)
   const [errors, setErrors] = React.useState<string[]>([])
+  /** The chat whose reply is being followed. */
+  const [following, setFollowing] = React.useState<string | null>(null)
   /** The chat on screen, for answers that arrive after switching away. */
   const open = React.useRef<string | null>(null)
 
@@ -188,15 +229,24 @@ export function useChat(providers: ProviderModels[] | null) {
 
   const loadChat = React.useCallback(
     async (id: string) => {
-      const { data, error } = await api.GET(
+      const { data, error, response } = await api.GET(
         "/api/ai/conversations/{conversation_id}/chat",
         { params: { path: { conversation_id: id } } }
       )
       if (open.current !== id) return
+      // Deleted elsewhere: don't come back to it.
+      if (response.status === 404) remember("open", null)
       if (data) {
         setChat(data)
         setModel(data.model)
+        if (data.errors.length) setErrors(data.errors)
+        // Written while this screen was away: take it up from the start.
+        if (data.running) {
+          setReply((now) => now ?? begun())
+          setFollowing(id)
+        }
       } else setErrors([errorMessage(error, t("loadFailed"))])
+      return data?.running
     },
     [t]
   )
@@ -208,75 +258,100 @@ export function useChat(providers: ProviderModels[] | null) {
     })
   }, [loadChats])
 
-  // A reply started before this page loaded: look again until it has finished.
+  const select = React.useCallback(
+    (id: string | null) => {
+      open.current = id
+      remember("open", id)
+      setChatId(id)
+      setChat(null)
+      setModel(null)
+      setReply(null)
+      setFollowing(null)
+      setErrors([])
+      if (id) void loadChat(id)
+    },
+    [loadChat]
+  )
+
+  // Back on this screen: the chat that was open, unless the page asks for another.
   React.useEffect(() => {
-    if (!chat?.running || reply || !chatId) return
-    const timer = setTimeout(() => void loadChat(chatId), 2000)
-    return () => clearTimeout(timer)
-  }, [chat, reply, chatId, loadChat])
+    const asked = new URLSearchParams(window.location.search)
+    const last = recall<string | null>("open", null)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows
+    if (last && !asked.has("ask") && !asked.has("chat")) select(last)
+    return onOpenChat(select)
+  }, [select])
 
-  function select(id: string | null) {
-    open.current = id
-    setChatId(id)
-    setChat(null)
-    setModel(null)
-    setReply(null)
-    setErrors([])
-    if (id) void loadChat(id)
-  }
+  React.useEffect(() => {
+    if (!following) return
+    return follow(following, (e) => {
+      if (e.event === "done") {
+        // Let go first: reading the chat follows again if another reply has begun.
+        setFollowing(null)
+        void loadChat(following).then((running) => {
+          if (open.current === following && !running) setReply(null)
+        })
+        void loadChats()
+      } else if (e.event === "start") {
+        const { text, pictures, files } = e.data
+        setErrors([])
+        setReply(begun(text, pictures, files))
+      } else if (e.event === "error") {
+        setErrors((all) => [...all, e.data])
+      } else if (e.event === "plan") {
+        setReply((now) => now && { ...now, plan: e.data })
+      } else if (e.event === "permission_done") {
+        setReply((now) => now && answered(now, e.data.id))
+      } else {
+        setReply(
+          (now) =>
+            now && {
+              ...now,
+              parts: apply(now.parts, e),
+              asking:
+                e.event === "permission"
+                  ? [...now.asking, e.data.id]
+                  : now.asking,
+            }
+        )
+      }
+    })
+  }, [following, loadChat, loadChats])
 
-  async function follow(
+  /** Shows the message at once, sends it, and follows the reply once the server has it. */
+  async function start(
     id: string,
-    prompt: string | null,
-    request: Promise<{ response: Response; error?: unknown }>,
-    { pictures = [], files = [] }: Extras = {}
-  ) {
-    setReply({ prompt, pictures, files, parts: [], asking: [] })
+    shown: Reply,
+    request: Promise<{ response: Response; error?: unknown }>
+  ): Promise<Sent> {
+    setReply(shown)
     setErrors([])
+    let sent: Sent = "failed"
+    let failure = t("sendFailed")
     try {
       const { response, error } = await request
-      if (!response.ok || !response.body) {
-        if (open.current === id) {
-          setErrors([errorMessage(error, t("sendFailed"))])
-        }
-      } else {
-        for await (const e of readEvents(response.body)) {
-          if (open.current !== id) continue
-          if (e.event === "error") setErrors((all) => [...all, e.data])
-          else if (e.event === "plan") {
-            setReply((now) => now && { ...now, plan: e.data })
-          } else if (e.event === "permission_done") {
-            setReply((now) => now && answered(now, e.data.id))
-          } else {
-            setReply(
-              (now) =>
-                now && {
-                  ...now,
-                  parts: apply(now.parts, e),
-                  asking:
-                    e.event === "permission"
-                      ? [...now.asking, e.data.id]
-                      : now.asking,
-                }
-            )
-          }
-        }
-      }
+      // For a new message, 409 only means a reply is being written.
+      if (response.ok) sent = "sent"
+      else if (shown.prompt !== null && response.status === 409) sent = "busy"
+      else failure = errorMessage(error, failure)
     } catch {
-      if (open.current === id) setErrors([t("sendFailed")])
+      // Whether the server got it isn't known; reading the chat again shows.
     }
-    if (open.current === id) {
-      await loadChat(id)
+    if (open.current !== id) return sent
+    if (sent === "sent") setFollowing(id)
+    else {
       setReply(null)
+      if (sent === "failed") setErrors([failure])
+      await loadChat(id)
     }
-    void loadChats()
+    return sent
   }
 
-  /** False when the message couldn't be sent, so the caller keeps the text. */
+  /** Unless it was "sent", the caller keeps the message. */
   async function send(
     text: string,
     { effort = "auto", pictures = [], files = [] }: Extras = {}
-  ): Promise<boolean> {
+  ): Promise<Sent> {
     let id = chatId
     if (!id) {
       const { data, error } = await api.POST("/api/ai/conversations", {
@@ -288,16 +363,17 @@ export function useChat(providers: ProviderModels[] | null) {
       })
       if (!data) {
         setErrors([errorMessage(error, t("sendFailed"))])
-        return false
+        return "failed"
       }
       id = data.id
       open.current = id
+      remember("open", id)
       setChatId(id)
+      void loadChats()
     }
-    void follow(
-      id,
-      text,
-      api.POST("/api/ai/conversations/{conversation_id}/messages", {
+    const request = api.POST(
+      "/api/ai/conversations/{conversation_id}/messages",
+      {
         params: { path: { conversation_id: id } },
         body: {
           text,
@@ -306,25 +382,21 @@ export function useChat(providers: ProviderModels[] | null) {
           pictures,
           files,
         },
-        parseAs: "stream",
-      }),
-      { pictures, files }
+      }
     )
-    return true
+    return start(id, begun(text, pictures, files), request)
   }
-
   function decide(
     decisions: Record<string, boolean>,
     answers: Record<string, Answers | null>
   ) {
     if (!chatId) return
-    void follow(
+    void start(
       chatId,
-      null,
+      begun(),
       api.POST("/api/ai/conversations/{conversation_id}/approvals", {
         params: { path: { conversation_id: chatId } },
         body: { decisions, answers },
-        parseAs: "stream",
       })
     )
   }
@@ -406,6 +478,8 @@ export function useChat(providers: ProviderModels[] | null) {
     reply,
     errors,
     busy: reply !== null || !!chat?.running,
+    /** A chat is open but not read yet, so whether it is busy isn't known. */
+    loading: chatId !== null && chat === null,
     select,
     send,
     decide,

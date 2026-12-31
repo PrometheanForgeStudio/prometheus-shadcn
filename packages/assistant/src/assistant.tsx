@@ -2,7 +2,13 @@
 
 import * as React from "react"
 import { useTranslation } from "react-i18next"
-import { BotIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react"
+import {
+  BotIcon,
+  LoaderCircleIcon,
+  PlusIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react"
 
 import {
   AlertDialog,
@@ -15,6 +21,7 @@ import {
   AlertDialogTitle,
 } from "@workspace/ui/components/alert-dialog"
 import { Alert, AlertDescription } from "@workspace/ui/components/alert"
+import { Button } from "@workspace/ui/components/button"
 import {
   Empty,
   EmptyDescription,
@@ -31,6 +38,11 @@ import {
 import { cn } from "@workspace/ui/lib/utils"
 
 import { dataUrl, extras, type Attached } from "@workspace/chat/attachments"
+import {
+  recall,
+  remember,
+  watching,
+} from "@workspace/assistant/chat-store"
 import { ChatHeader } from "@workspace/assistant/chat-header"
 import {
   ChatMessageView,
@@ -63,7 +75,11 @@ import {
   type Effort,
 } from "@workspace/assistant/use-chat"
 import { useModels } from "@workspace/assistant/use-models"
-import type { AssistantExtension } from "@workspace/assistant/extension"
+import type {
+  AssistantExtension,
+  ChatContext,
+} from "@workspace/assistant/extension"
+import { mentioned } from "@workspace/chat/mentions"
 
 /** Set when the chat is in the side panel, not on its own page. */
 export type Panel = { open: boolean; onClose: () => void }
@@ -76,6 +92,7 @@ type Queued = {
 }
 
 const useNoSuggestions = (): string[] => []
+const useNoContext = (): ChatContext => ({ references: [] })
 
 /** The whole chat. The server lets only admins use it: the app decides who sees it. */
 export function Assistant({
@@ -89,27 +106,35 @@ export function Assistant({
   const { t: tc } = useTranslation("common")
   const { providers, reload } = useModels()
   const state = useChat(providers)
-  const { chats, chatId, chat, reply, errors, busy } = state
+  const { chats, chatId, chat, reply, errors, busy, loading } = state
   const useSuggestions = extension.useSuggestions ?? useNoSuggestions
   const suggestions = useSuggestions().map((message) => ({
     label: message,
     message,
   }))
-  // A page can hand over what to ask (`?ask=`); the person still reads it and sends it.
-  const [text, setText] = React.useState(() =>
-    panel || typeof window === "undefined"
-      ? ""
-      : (new URLSearchParams(window.location.search).get("ask") ?? "").slice(
-          0,
-          4000
-        )
+  const useChatContext = extension.useChatContext ?? useNoContext
+  const context = useChatContext()
+  const [withCurrent, setWithCurrent] = React.useState(() =>
+    recall("page-context", true)
   )
-  // And which chat to ask it in (`?chat=`).
+  function includeCurrent(next: boolean) {
+    remember("page-context", next)
+    setWithCurrent(next)
+  }
+  // The Assistant page has nothing else on screen to talk about.
+  const current = panel ? context.current : undefined
+  const [text, setText] = React.useState("")
+  // A page can hand over what to ask (`?ask=`); the person still reads it and sends it.
+  // And which chat to ask it in (`?chat=`). Read in an effect: after a client-side
+  // navigation the address is not the new one yet while this first renders.
   const select = React.useRef(state.select)
   const inPanel = !!panel
   React.useEffect(() => {
     if (inPanel) return
-    const id = new URLSearchParams(window.location.search).get("chat")
+    const query = new URLSearchParams(window.location.search)
+    const ask = query.get("ask")
+    if (ask) setText(ask.slice(0, 4000))
+    const id = query.get("chat")
     if (id) select.current(id)
   }, [inPanel])
   // Approve or deny for a tool, answers (or null, skipped) for a question.
@@ -118,8 +143,23 @@ export function Assistant({
   >({})
   const [effort, setEffort] = React.useState<Effort>("auto")
   const [pictures, setPictures] = React.useState<Attached[]>([])
-  const [queue, setQueue] = React.useState<Queued[]>([])
-  const [paused, setPaused] = React.useState(false)
+  const [queue, setQueued] = React.useState(() =>
+    recall<Queued[]>("queue", [])
+  )
+  const [paused, setStopped] = React.useState(() => recall("paused", false))
+  // Written to the store at once: a send can fail after the chat has left the screen.
+  const setQueue = React.useCallback(
+    (change: (all: Queued[]) => Queued[]) => {
+      const next = change(recall<Queued[]>("queue", []))
+      remember("queue", next)
+      setQueued(next)
+    },
+    []
+  )
+  function setPaused(next: boolean) {
+    remember("paused", next)
+    setStopped(next)
+  }
   // Asked before messages are dropped.
   const [dropping, setDropping] = React.useState<(() => void) | null>(null)
   const [removing, setRemoving] = React.useState<Conversation | null>(null)
@@ -127,6 +167,11 @@ export function Assistant({
   const [confirming, setConfirming] = React.useState(false)
   const input = React.useRef<HTMLTextAreaElement>(null)
   const shown = panel?.open
+  const visible = !panel || panel.open
+  React.useEffect(() => {
+    watching(visible ? chatId : null)
+    return () => watching(null)
+  }, [visible, chatId])
 
   const messages: ChatMessage[] = [...(chat?.messages ?? [])]
   if (reply?.prompt) {
@@ -201,34 +246,54 @@ export function Assistant({
 
   async function submit(message = text.trim(), fromBox = true) {
     if (!message) return
-    const sent = fromBox ? pictures : []
+    const typed = fromBox ? pictures : []
     if (fromBox) {
       setText("")
       setPictures([])
     }
-    if (blocked && chatId) {
-      setQueue((all) => [
-        ...all,
-        { chat: chatId, text: message, effort, pictures: sent },
-      ])
+    // Taken now, so a queued message is about what was on screen when it was written.
+    let sent: Attached[]
+    try {
+      sent = [
+        ...typed,
+        ...(current && withCurrent ? [await current.attach()] : []),
+        ...mentioned(message, context.references),
+      ]
+    } catch {
+      if (fromBox) {
+        setText((now) => now || message)
+        setPictures((now) => (now.length ? now : typed))
+      }
+      return
+    }
+    const item = { chat: chatId ?? "", text: message, effort, pictures: sent }
+    if ((blocked || loading) && chatId) {
+      setQueue((all) => [...all, item])
       return
     }
     setPaused(false)
-    const ok = await state.send(message, { effort, ...extras(sent) })
-    if (!ok && fromBox) {
-      setText(message)
-      setPictures(sent)
+    const result = await state.send(message, { effort, ...extras(sent) })
+    if (result === "busy") setQueue((all) => [item, ...all])
+    else if (result === "failed" && fromBox) {
+      // Unless something new has been written since.
+      setText((now) => now || message)
+      setPictures((now) => (now.length ? now : typed))
     }
+  }
+
+  /** Sends a queued message, which goes back to the front if it isn't taken. */
+  async function sendQueued(next: Queued) {
+    setQueue((all) => all.filter((q) => q !== next))
+    const result = await state.send(next.text, {
+      effort: next.effort,
+      ...extras(next.pictures),
+    })
+    if (result !== "sent") setQueue((all) => [next, ...all])
   }
 
   const sendNext = React.useEffectEvent(() => {
     const next = queued[0]
-    if (!next) return
-    setQueue((all) => all.filter((q) => q !== next))
-    void state.send(next.text, {
-      effort: next.effort,
-      ...extras(next.pictures),
-    })
+    if (next) void sendQueued(next)
   })
   const ready =
     !blocked && !paused && !errors.length && !!chat && queued.length > 0
@@ -291,7 +356,7 @@ export function Assistant({
       <section
         className={cn(
           "mx-auto flex min-h-0 w-full flex-col gap-3",
-          canvas.open ? "w-80 flex-none 2xl:w-[26rem]" : "max-w-3xl flex-1"
+          canvas.open ? "w-96 flex-none 2xl:w-[32rem]" : "max-w-5xl flex-1"
         )}
       >
         <div className="min-h-0 flex-1">
@@ -344,7 +409,12 @@ export function Assistant({
                           ? () =>
                               drop(turn, () => {
                                 setText(textOf(message))
-                                setPictures(attachedTo(message))
+                                // Context is taken again when it is sent.
+                                setPictures(
+                                  attachedTo(message).filter(
+                                    (a) => !a.name.startsWith("@")
+                                  )
+                                )
                                 input.current?.focus()
                               })
                           : undefined
@@ -414,14 +484,7 @@ export function Assistant({
           }
           onResume={() => {
             setPaused(false)
-            if (!blocked) {
-              const next = queued[0]!
-              setQueue((all) => all.filter((q) => q !== next))
-              void state.send(next.text, {
-                effort: next.effort,
-                ...extras(next.pictures),
-              })
-            }
+            if (!blocked && !loading) void sendQueued(queued[0]!)
           }}
         />
 
@@ -432,8 +495,33 @@ export function Assistant({
           />
         )}
 
+        {current &&
+          (withCurrent ? (
+            <Button
+              variant="secondary"
+              size="xs"
+              className="self-start"
+              aria-label={t("context.remove", { name: current.label })}
+              onClick={() => includeCurrent(false)}
+            >
+              <span className="truncate">{current.label}</span>
+              <XIcon data-icon="inline-end" />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="self-start text-muted-foreground"
+              onClick={() => includeCurrent(true)}
+            >
+              <PlusIcon data-icon="inline-start" />
+              {t("context.add")}
+            </Button>
+          ))}
+
         <PromptInput
           ref={input}
+          references={context.references}
           text={text}
           onText={setText}
           pictures={pictures}

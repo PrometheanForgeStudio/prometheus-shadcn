@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import httpx2
 import pytest
-from conftest import add_user
+from conftest import add_user, say
 from fastapi.testclient import TestClient
 from pydantic_ai import ModelRetry, Tool
 from pydantic_ai.messages import ModelResponse, TextPart
@@ -54,6 +54,9 @@ class Script:
         if step == "hang":
             yield "started "
             await asyncio.Event().wait()
+        elif step == "cut off":  # words first, then the failure, as an external agent does
+            yield "404 Provider returned error"
+            raise RuntimeError("the model is down")
         elif step == "boom":
             raise RuntimeError("the model is down")
         elif isinstance(step, Exception):
@@ -96,17 +99,18 @@ def events(response) -> list[tuple[str, object]]:
     assert response.status_code == 200, response.text
     out = []
     for block in response.text.strip().split("\n\n"):
-        name, data = block.split("\ndata: ")
-        out.append((name.removeprefix("event: "), json.loads(data)))
+        fields = dict(line.split(": ", 1) for line in block.split("\n"))
+        if fields.get("event", "start") != "start":
+            out.append((fields["event"], json.loads(fields["data"])))
     return out
 
 
 def send(admin: TestClient, chat: str, text: str) -> list[tuple[str, object]]:
-    return events(admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": text}))
+    return events(say(admin, f"/api/ai/conversations/{chat}/messages", json={"text": text}))
 
 
 def decide(admin: TestClient, chat: str, decisions: dict[str, bool]):
-    return admin.post(f"/api/ai/conversations/{chat}/approvals", json={"decisions": decisions})
+    return say(admin, f"/api/ai/conversations/{chat}/approvals", json={"decisions": decisions})
 
 
 def read(admin: TestClient, chat: str) -> dict:
@@ -215,7 +219,7 @@ def test_a_model_error_is_reported_and_the_question_kept(admin: TestClient, scri
 
 def test_no_model(admin: TestClient) -> None:
     chat = admin.post("/api/ai/conversations", json={}).json()["id"]
-    res = admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": "hi"})
+    res = say(admin, f"/api/ai/conversations/{chat}/messages", json={"text": "hi"})
     assert (res.status_code, res.json()["detail"]) == (422, "Pick a model first")
 
 
@@ -278,10 +282,10 @@ def test_an_integrations_tools_need_approval(
         "token": "s3cret",
     }
     assert admin.post("/api/ai/integrations", json=body).status_code == 201
-    script.steps = [("demo_whoami", {}), "Done."]
+    script.steps = [("search_tools", {"queries": ["whoami"]}), ("demo_whoami", {}), "Done."]
     send(admin, chat, "Ask the server")
-    assert parts(admin, chat)[1] == ("assistant", "tool", "demo_whoami", "pending")
-    seen = events(decide(admin, chat, {"call-1": True}))
+    assert ("assistant", "tool", "demo_whoami", "pending") in parts(admin, chat)
+    seen = events(decide(admin, chat, {"call-2": True}))
     assert any(name == "tool_result" and "s3cret" in data["result"] for name, data in seen)
 
 
@@ -329,7 +333,7 @@ def test_spend_limit(admin: TestClient, script: Script, monkeypatch: pytest.Monk
     send(admin, chat, "first")
     seen = send(admin, chat, "second")  # takes it to $1.20
     assert any(name == "error" and "cost_limit" in data for name, data in seen)
-    res = admin.post(f"/api/ai/conversations/{chat}/messages", json={"text": "third"})
+    res = say(admin, f"/api/ai/conversations/{chat}/messages", json={"text": "third"})
     assert res.status_code == 422 and "spend limit" in res.json()["detail"]
 
 
@@ -420,3 +424,28 @@ def test_an_interface_is_drawn_block_by_block(admin: TestClient, script: Script)
         if name == "tool" and data.get("status") == "streaming"
     ]
     assert drawn == [["One"], ["One", "Two"]]
+
+
+def test_a_reply_that_stops_for_approval_says_so(admin: TestClient, script: Script) -> None:
+    chat = new_chat(admin)
+    script.steps = [("set_update_notice", {"enabled": True}), "Done."]
+    send(admin, chat, "Turn on the notice")
+    events(decide(admin, chat, {"call-1": True}))
+    assert [n.kind for n in admin.app.state.turns.news] == ["waiting", "replied"]
+
+
+def test_an_app_without_files_refuses_a_file_block(admin: TestClient, script: Script) -> None:
+    chat = new_chat(admin)
+    picture = {"type": "image", "asset_id": "a", "version": "v1", "path": "a.png"}
+    script.steps = [("show_ui", {"blocks": [picture]}), "Done."]
+    send(admin, chat, "Show me")
+    assert any("no files to show" in str(r) for r in script.requests[-1])
+
+
+def test_an_agent_reads_the_admins_skills(admin: TestClient, script: Script) -> None:
+    body = {"description": "How to greet.", "instructions": "Say hello."}
+    assert admin.put("/api/ai/skills/greet", json=body).status_code == 200
+    chat = new_chat(admin)
+    script.steps = [("read_skill", {"name": "greet"}), "Done."]
+    send(admin, chat, "Greet me")
+    assert any("Say hello." in str(r) for r in script.requests[-1])

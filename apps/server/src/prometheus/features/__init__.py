@@ -19,7 +19,7 @@ from pydantic_ai import Tool
 from starlette.types import ASGIApp
 
 from prometheus.automation import Action
-from prometheus.tooling import LocalMcp, ToolContext
+from prometheus.tooling import LocalMcp, Specialist, ToolContext
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,12 @@ class Feature:
     """MCP servers installed on this machine, given the data folder, for the chat's agents."""
     agents: tuple[AgentPreset, ...] = ()
     """Other agents that can answer in the chat."""
+    skills: Callable[[], Path] | None = None
+    """A folder of skills that come with this feature, one folder with a SKILL.md each."""
+    specialists: Callable[[Path], list[Specialist]] | None = None
+    """Helpers the assistant can delegate to, given the data folder."""
+    briefing: Callable[[Path, str], str] | None = None
+    """What the agent of one chat is told besides, given the data folder and the chat's id."""
 
 
 def available() -> list[str]:

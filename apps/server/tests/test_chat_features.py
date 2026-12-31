@@ -2,6 +2,7 @@
 
 import base64
 
+from conftest import say
 from pydantic_ai.messages import (
     BinaryContent,
     ModelRequest,
@@ -30,7 +31,7 @@ def chat(admin) -> str:
 
 
 def send(admin, chat_id: str, **body) -> str:
-    reply = admin.post(f"/api/ai/conversations/{chat_id}/messages", json=body)
+    reply = say(admin, f"/api/ai/conversations/{chat_id}/messages", json=body)
     assert reply.status_code == 200, reply.text
     return reply.text
 
@@ -53,8 +54,10 @@ def test_a_picture_goes_to_the_model_and_shows(admin, script: Script) -> None:  
 def test_only_pictures_are_taken(admin, script: Script) -> None:  # noqa: F811
     chat_id = chat(admin)
     for bad in ({"media_type": "text/html", "data": PNG}, {"media_type": "image/png", "data": "!"}):
-        reply = admin.post(
-            f"/api/ai/conversations/{chat_id}/messages", json={"text": "x", "pictures": [bad]}
+        reply = say(
+            admin,
+            f"/api/ai/conversations/{chat_id}/messages",
+            json={"text": "x", "pictures": [bad]},
         )
         assert reply.status_code == 422
 
@@ -126,6 +129,18 @@ def test_a_failed_call_is_told_apart() -> None:
     assert history.failed(ToolReturnPart("t", "bad", "1", outcome="retried"))
     assert history.failed(ToolReturnPart("t", "x", "1", outcome="failed"))
     assert not history.failed(ToolReturnPart("t", "x", "1"))
+
+
+def test_generated_interface_takes_only_the_fixed_blocks(admin, script: Script) -> None:  # noqa: F811
+    chat_id = chat(admin)
+    good = {"blocks": [{"type": "stats", "items": [{"label": "Triangles", "value": 1200}]}]}
+    missing = {"asset_id": "crate", "version": "v0001", "path": "../../x.glb", "type": "model"}
+    script.steps = [("show_ui", good), ("show_ui", {"blocks": [missing]}), "Done."]
+    send(admin, chat_id, text="Show me")
+    calls = [
+        p for m in shown(admin, chat_id)["messages"] for p in m["parts"] if p["type"] == "tool"
+    ]
+    assert [c["status"] for c in calls] == ["done", "error"]
 
 
 def test_a_reply_can_be_rated(admin, script: Script) -> None:  # noqa: F811

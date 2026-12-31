@@ -5,6 +5,7 @@ from pathlib import Path
 
 import httpx2
 import pytest
+from conftest import deferred_tool, say
 from fastapi.testclient import TestClient
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.function import FunctionModel
@@ -30,7 +31,7 @@ def results(seen: list[tuple[str, object]]) -> str:
 
 
 def answer(admin: TestClient, chat: str, answers: dict):
-    return admin.post(f"/api/ai/conversations/{chat}/approvals", json={"answers": answers})
+    return say(admin, f"/api/ai/conversations/{chat}/approvals", json={"answers": answers})
 
 
 def test_a_question_waits_for_its_answer(admin: TestClient, script: Script) -> None:
@@ -152,11 +153,12 @@ def test_a_failing_tool_does_not_end_the_reply(admin: TestClient, script: Script
 
 def test_delegation_uses_read_only_tools(admin: TestClient, script: Script) -> None:
     chat = new_chat(admin)
+    set_ai(admin, delegation_enabled=False)
     script.steps = ["ok"]
     send(admin, chat, "Hi")
     assert "delegate_task" not in script.tools
 
-    set_ai(admin, delegation_enabled=True)
+    set_ai(admin)
     task = {"agent_name": "investigator", "task": "List the users"}
     # The helper streams too, so the chat can show what it does.
     script.steps = [("delegate_task", task), "One admin.", "The helper says one."]
@@ -185,6 +187,18 @@ def test_skills_are_offered(admin: TestClient, script: Script) -> None:
     seen = send(admin, chat, "Greet me")
     assert "How to greet here." in script.instructions or "load_capability" in script.tools
     assert "ahoy" in results(seen) or "ahoy" in str(script.requests[-1])
+
+
+def test_deferred_tools_are_loaded_when_searched_for(admin: TestClient, script: Script) -> None:
+    admin.app.state.tools.append(deferred_tool())
+    chat = new_chat(admin)
+    script.steps = ["Hello."]
+    send(admin, chat, "Hi")
+    assert {"list_skills", "show_ui"} <= set(script.tools)
+    assert "check_model" not in script.tools
+    script.steps = [("search_tools", {"queries": ["check model"]}), "Found."]
+    send(admin, chat, "Check my model")
+    assert "check_model" in script.tools
 
 
 def test_the_fallback_model_takes_over(

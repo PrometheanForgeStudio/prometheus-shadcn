@@ -145,8 +145,8 @@ class AiSettings(BaseModel):
     """How long the model reasons before answering. "auto" leaves it to the model."""
     planning_enabled: bool = True
     """Lets the assistant keep a plan for longer tasks."""
-    delegation_enabled: bool = False
-    """Lets the assistant hand look-ups to a second, read-only run."""
+    delegation_enabled: bool = True
+    """Lets the assistant lead specialists and hand them work, or look-ups to a read-only run."""
     shell_enabled: bool = False
     """Lets the assistant ask to run programs (only with the "shell" feature)."""
     shell_commands: list[Program] = Field(default_factory=list, max_length=200)
@@ -154,6 +154,10 @@ class AiSettings(BaseModel):
     """Lets the assistant use files in its workspace (only with the "coding" feature)."""
     sandbox_enabled: bool = False
     """Lets the assistant ask to run commands in a container (only with "sandbox")."""
+    instructions: str = Field(default="", max_length=8000)
+    """The admin's own, added to what every agent is told."""
+    disabled_skills: list[str] = Field(default_factory=list, max_length=500)
+    """Skills no agent is shown."""
 
 
 def load_onboarding[Model: BaseModel](db: Session, model: type[Model]) -> Model:

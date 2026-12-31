@@ -48,6 +48,7 @@
     "running": "In corso",
     "done": "Fatto",
     "denied": "Rifiutato",
+    "askedBy": "Richiesto da {{agent}}",
     "arguments": "Argomenti",
     "result": "Risultato",
     "picture": "Immagine {{number}}"
@@ -66,5 +67,10 @@
     "other": "Oppure scrivi la tua risposta",
     "answer": "Rispondi",
     "skip": "Salta"
+  },
+  "context": {
+    "remove": "Non inviare più {{name}}",
+    "add": "Aggiungi questa pagina",
+    "references": "Elementi da citare"
   }
 }

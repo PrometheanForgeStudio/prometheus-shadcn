@@ -48,6 +48,7 @@
     "running": "En curso",
     "done": "Hecho",
     "denied": "Denegado",
+    "askedBy": "Lo pide {{agent}}",
     "arguments": "Argumentos",
     "result": "Resultado",
     "picture": "Imagen {{number}}"
@@ -66,5 +67,10 @@
     "other": "O escribe tu propia respuesta",
     "answer": "Responder",
     "skip": "Omitir"
+  },
+  "context": {
+    "remove": "Dejar de enviar {{name}}",
+    "add": "Añadir esta página",
+    "references": "Elementos para mencionar"
   }
 }

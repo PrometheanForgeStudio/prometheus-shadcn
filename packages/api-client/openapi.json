@@ -1445,6 +1445,225 @@
         }
       }
     },
+    "/api/ai/skills": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "List Skills",
+        "description": "The agent's skills (admins only).",
+        "operationId": "listAiSkills",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SkillOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listaiskills"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/skills/{name}": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Get Skill",
+        "description": "One skill with its instructions (admins only).",
+        "operationId": "getAiSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Save Skill",
+        "description": "Write one of the admin's own skills (admins only).",
+        "operationId": "saveAiSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete Skill",
+        "description": "Delete one of the admin's own skills (admins only).",
+        "operationId": "deleteAiSkill",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/notes": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "List Notes",
+        "description": "What the assistant remembers about your chats.",
+        "operationId": "listAiNotes",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoteOut"
+                  },
+                  "type": "array",
+                  "title": "Response Listainotes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ai/notes/{note_id}": {
+      "delete": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Delete Note",
+        "description": "Make the assistant forget one note.",
+        "operationId": "deleteAiNote",
+        "parameters": [
+          {
+            "name": "note_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Note Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ai/conversations/{conversation_id}/chat": {
       "get": {
         "tags": [
@@ -1487,13 +1706,53 @@
         }
       }
     },
+    "/api/ai/conversations/{conversation_id}/events": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Follow Reply",
+        "description": "Server-Sent Events of the reply being written, or the one that ended last, from its\nstart or after `Last-Event-ID`: `start` (the message it answers), `text` and `thinking`\n(more of the reply), `thought` (how long the last thinking took), `tool`, `tool_output`\n(what a running call has printed so far), `tool_result`, `steps` (what a delegated helper\ndoes), `plan`, `permission` and `permission_done` (an external agent asks to use a tool),\n`error` and `done`.",
+        "operationId": "followChatReply",
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Conversation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "x-mcp": false
+      }
+    },
     "/api/ai/conversations/{conversation_id}/messages": {
       "post": {
         "tags": [
           "assistant"
         ],
         "summary": "Send Message",
-        "description": "Events: `text` and `thinking` (more of the reply), `thought` (how long the last thinking\ntook), `tool`, `tool_output` (what a running call has printed so far), `tool_result`,\n`steps` (what a delegated helper does), `plan`, `permission` and `permission_done` (an\nexternal agent asks to use a tool), `error` and `done`.",
+        "description": "Start a reply. Follow it with `followChatReply`.",
         "operationId": "sendChatMessage",
         "parameters": [
           {
@@ -1517,10 +1776,12 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
-              "text/event-stream": {}
+              "application/json": {
+                "schema": {}
+              }
             }
           },
           "422": {
@@ -1566,10 +1827,12 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
-              "text/event-stream": {}
+              "application/json": {
+                "schema": {}
+              }
             }
           },
           "422": {
@@ -2478,7 +2741,7 @@
           "delegation_enabled": {
             "type": "boolean",
             "title": "Delegation Enabled",
-            "default": false
+            "default": true
           },
           "shell_enabled": {
             "type": "boolean",
@@ -2505,6 +2768,20 @@
             "type": "boolean",
             "title": "Sandbox Enabled",
             "default": false
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Instructions",
+            "default": ""
+          },
+          "disabled_skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Disabled Skills"
           }
         },
         "type": "object",
@@ -2852,6 +3129,13 @@
             "type": "array",
             "title": "Plan"
           },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
           "asking": {
             "items": {
               "$ref": "#/components/schemas/ChatPart"
@@ -2881,6 +3165,7 @@
           "messages",
           "running",
           "plan",
+          "errors",
           "asking",
           "context",
           "cost"
@@ -2989,6 +3274,11 @@
               }
             ],
             "title": "Steps"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent",
+            "default": ""
           },
           "pictures": {
             "anyOf": [
@@ -3527,7 +3817,7 @@
               "$ref": "#/components/schemas/TextFile"
             },
             "type": "array",
-            "maxItems": 4,
+            "maxItems": 16,
             "title": "Files"
           }
         },
@@ -3729,6 +4019,24 @@
           "password"
         ],
         "title": "NewUser"
+      },
+      "NoteOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "NoteOut"
       },
       "Onboarding": {
         "properties": {
@@ -4206,6 +4514,89 @@
           "password"
         ],
         "title": "SetupRequest"
+      },
+      "SkillDetail": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "own",
+          "enabled",
+          "instructions"
+        ],
+        "title": "SkillDetail"
+      },
+      "SkillIn": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 50000,
+            "minLength": 1,
+            "title": "Instructions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "description",
+          "instructions"
+        ],
+        "title": "SkillIn"
+      },
+      "SkillOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "own": {
+            "type": "boolean",
+            "title": "Own"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "own",
+          "enabled"
+        ],
+        "title": "SkillOut"
       },
       "Source": {
         "properties": {
