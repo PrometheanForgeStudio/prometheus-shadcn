@@ -11,7 +11,7 @@
     "format": "turbo format",
     "typecheck": "turbo typecheck",
     "gen:theme": "node scripts/gen-theme-css.mjs",
-    "gen:assistant-api": "node scripts/gen-assistant-api.mjs",
+    "gen:package-api": "node scripts/gen-package-api.mjs",
     "gen:api": "cd apps/server && uv run prometheus openapi --output ../../packages/api-client/openapi.json && cd ../.. && pnpm --filter @workspace/api-client generate",
     "create-app": "node scripts/create-app.mjs",
     "update-app": "node scripts/update-app.mjs"

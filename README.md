@@ -16,7 +16,7 @@ Base Next.js + shadcn/ui admin template for Promethean Forge projects.
 ```
 apps/web/          Next.js app
 apps/server/       FastAPI backend (see its README)
-packages/ui/       shadcn components package (@workspace/ui)
+packages/          shared packages: ui, app-shell, assistant and more (see its README)
 scripts/           theme generation (gen-theme-css.mjs)
 ```
 

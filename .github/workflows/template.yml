@@ -21,12 +21,12 @@ jobs:
         with:
           node-version: lts/*
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: The assistant's API types are up to date
+      - name: The packages' API types are up to date
         run: |
           pnpm install --frozen-lockfile
-          pnpm gen:assistant-api
-          git diff --exit-code -- packages/assistant/src/schema.d.ts || {
-            echo "::error::Run 'pnpm gen:assistant-api' and commit the result."
+          pnpm gen:package-api
+          git diff --exit-code -- 'packages/*/src/schema.d.ts' || {
+            echo "::error::Run 'pnpm gen:package-api' and commit the result."
             exit 1
           }
       - run: node scripts/create-app.mjs "$RUNNER_TEMP/demo" --name Demo --slug demo-app --repo acme/demo
