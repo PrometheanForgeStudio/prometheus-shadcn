@@ -19,7 +19,8 @@ things through `AssistantExtension` (`assistant/src/extension.ts`) and the `Feat
 - Tailwind finds their classes through the `@source` lines in `ui/src/styles/globals.css`.
 - Their strings are in `i18n`. Call `configureI18n` once, as `apps/web/lib/i18n` does. An
   app's own strings go in `apps/web/app-locales`.
-- `assistant` needs the server's assistant routes and an `api-client` generated from them.
+- `assistant` needs the server's assistant routes and `api-client`'s client. Its types are its own
+  (`src/schema.d.ts`): after changing those routes in the template, run `pnpm gen:assistant-api`.
   Deciding who sees it (admins) is the app's job.
 
 ## Using `viewer`
