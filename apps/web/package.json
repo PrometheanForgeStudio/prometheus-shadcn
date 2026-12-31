@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@workspace/api-client": "workspace:*",
+    "@workspace/app-shell": "workspace:*",
     "@workspace/assistant": "workspace:*",
     "@workspace/chat": "workspace:*",
     "@workspace/i18n": "workspace:*",

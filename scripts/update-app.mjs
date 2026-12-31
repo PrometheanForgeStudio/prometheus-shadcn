@@ -23,6 +23,8 @@ const generated = [
   "apps/server/uv.lock",
   "packages/api-client/openapi.json",
   "packages/api-client/src/schema.d.ts",
+  "packages/assistant/src/schema.d.ts",
+  "packages/app-shell/src/schema.d.ts",
 ]
 
 class Failure extends Error {}

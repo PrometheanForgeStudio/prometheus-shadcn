@@ -1,7 +1,7 @@
 /**
  * The app's API client, typed with the assistant's own routes.
  *
- * `schema.d.ts` is generated in the template (`pnpm gen:assistant-api`); never edit it by hand.
+ * `schema.d.ts` is generated in the template (`pnpm gen:package-api`); never edit it by hand.
  * The client itself is the app's, so sign-in and errors are handled in one place.
  */
 import type { Client } from "openapi-fetch"
