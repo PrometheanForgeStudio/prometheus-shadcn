@@ -48,6 +48,7 @@
     "running": "Probíhá",
     "done": "Hotovo",
     "denied": "Zamítnuto",
+    "askedBy": "Žádá {{agent}}",
     "arguments": "Argumenty",
     "result": "Výsledek",
     "picture": "Obrázek {{number}}"
@@ -66,5 +67,10 @@
     "other": "Nebo napište vlastní odpověď",
     "answer": "Odpovědět",
     "skip": "Přeskočit"
+  },
+  "context": {
+    "remove": "Neposílat {{name}}",
+    "add": "Přidat tuto stránku",
+    "references": "Na co lze odkázat"
   }
 }

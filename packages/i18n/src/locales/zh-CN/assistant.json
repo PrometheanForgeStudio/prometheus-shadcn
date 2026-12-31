@@ -48,6 +48,7 @@
     "running": "运行中",
     "done": "完成",
     "denied": "已拒绝",
+    "askedBy": "{{agent}} 请求",
     "arguments": "参数",
     "result": "结果",
     "picture": "图片 {{number}}"
@@ -66,5 +67,10 @@
     "other": "或输入你自己的回答",
     "answer": "回答",
     "skip": "跳过"
+  },
+  "context": {
+    "remove": "不再发送 {{name}}",
+    "add": "添加此页面",
+    "references": "可引用的内容"
   }
 }

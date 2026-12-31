@@ -79,9 +79,9 @@
     "planning": "Planeamento",
     "planningName": "Planeamento",
     "planningHelp": "Mantém uma lista de passos em tarefas longas, apresentada acima da caixa de mensagem.",
-    "delegation": "Auxiliares",
-    "delegationName": "Auxiliares",
-    "delegationHelp": "Permite ao assistente passar consultas a uma segunda execução que só lê. Custa chamadas adicionais ao modelo."
+    "delegation": "Equipa",
+    "delegationName": "Equipa",
+    "delegationHelp": "Permite ao assistente liderar especialistas (design, código, arte, som, testes e mais) e passar-lhes trabalho. As alterações deles exigem as mesmas aprovações. Custa chamadas adicionais ao modelo."
   },
   "integrations": {
     "title": "Integrações alojadas",
@@ -177,5 +177,40 @@
     "codingHelp": "Permite que o assistente leia e altere ficheiros na sua pasta de trabalho, dentro da pasta de dados do {{app}}. Aprova cada alteração.",
     "sandbox": "Sandbox",
     "sandboxHelp": "Permite que o assistente execute comandos num contentor descartável sem rede, com a pasta de trabalho montada. Requer Docker ou Podman. Aprova cada comando."
+  },
+  "agent": {
+    "adminOnly": "Só os administradores podem configurar o agente.",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "delete": "Eliminar",
+    "instructions": {
+      "title": "Instruções",
+      "description": "Acrescenta-se ao que é dito a cada agente. Os agentes externos as leem quando inicia uma conversa."
+    },
+    "skills": {
+      "title": "Competências",
+      "description": "Guias que um agente lê antes de uma tarefa. As desativadas ficam ocultas aos agentes.",
+      "add": "Adicionar competência",
+      "builtIn": "Incluída",
+      "view": "Ver {{name}}",
+      "edit": "Editar {{name}}",
+      "remove": "Eliminar {{name}}",
+      "enabled": "Usar {{name}}",
+      "name": "Nome",
+      "nameHelp": "Letras minúsculas, dígitos e travessões.",
+      "when": "Quando usá-la",
+      "instructions": "Instruções",
+      "editHelp": "Escreve-a em Markdown.",
+      "builtInHelp": "Esta competência vem com a aplicação, por isso só pode ser lida.",
+      "taken": "Já existe uma competência com esse nome.",
+      "removeTitle": "Eliminar {{name}}?",
+      "removeDescription": "Apaga a sua pasta, incluindo os ficheiros de referência."
+    },
+    "notes": {
+      "title": "Memória",
+      "description": "O que o assistente lembra entre as tuas conversas.",
+      "empty": "Ainda não nada guardado.",
+      "forget": "Esquecer a nota {{number}}"
+    }
   }
 }

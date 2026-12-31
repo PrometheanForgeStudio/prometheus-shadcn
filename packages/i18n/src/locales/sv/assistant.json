@@ -48,6 +48,7 @@
     "running": "Pågår",
     "done": "Klart",
     "denied": "Nekad",
+    "askedBy": "Begärs av {{agent}}",
     "arguments": "Argument",
     "result": "Resultat",
     "picture": "Bild {{number}}"
@@ -66,5 +67,10 @@
     "other": "Eller skriv ett eget svar",
     "answer": "Svara",
     "skip": "Hoppa över"
+  },
+  "context": {
+    "remove": "Sluta skicka {{name}}",
+    "add": "Lägg till den här sidan",
+    "references": "Saker att hänvisa till"
   }
 }

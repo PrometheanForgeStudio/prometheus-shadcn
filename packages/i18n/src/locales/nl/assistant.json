@@ -48,6 +48,7 @@
     "running": "Bezig",
     "done": "Klaar",
     "denied": "Geweigerd",
+    "askedBy": "Gevraagd door {{agent}}",
     "arguments": "Argumenten",
     "result": "Resultaat",
     "picture": "Afbeelding {{number}}"
@@ -66,5 +67,10 @@
     "other": "Of typ je eigen antwoord",
     "answer": "Antwoorden",
     "skip": "Overslaan"
+  },
+  "context": {
+    "remove": "{{name}} niet meesturen",
+    "add": "Deze pagina toevoegen",
+    "references": "Items om naar te verwijzen"
   }
 }

@@ -592,6 +592,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Skills
+         * @description The agent's skills (admins only).
+         */
+        get: operations["listAiSkills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/skills/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Skill
+         * @description One skill with its instructions (admins only).
+         */
+        get: operations["getAiSkill"];
+        /**
+         * Save Skill
+         * @description Write one of the admin's own skills (admins only).
+         */
+        put: operations["saveAiSkill"];
+        post?: never;
+        /**
+         * Delete Skill
+         * @description Delete one of the admin's own skills (admins only).
+         */
+        delete: operations["deleteAiSkill"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notes
+         * @description What the assistant remembers about your chats.
+         */
+        get: operations["listAiNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Note
+         * @description Make the assistant forget one note.
+         */
+        delete: operations["deleteAiNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/conversations/{conversation_id}/chat": {
         parameters: {
             query?: never;
@@ -601,6 +689,31 @@ export interface paths {
         };
         /** Get Chat */
         get: operations["getChat"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/conversations/{conversation_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow Reply
+         * @description Server-Sent Events of the reply being written, or the one that ended last, from its
+         *     start or after `Last-Event-ID`: `start` (the message it answers), `text` and `thinking`
+         *     (more of the reply), `thought` (how long the last thinking took), `tool`, `tool_output`
+         *     (what a running call has printed so far), `tool_result`, `steps` (what a delegated helper
+         *     does), `plan`, `permission` and `permission_done` (an external agent asks to use a tool),
+         *     `error` and `done`.
+         */
+        get: operations["followChatReply"];
         put?: never;
         post?: never;
         delete?: never;
@@ -620,10 +733,7 @@ export interface paths {
         put?: never;
         /**
          * Send Message
-         * @description Events: `text` and `thinking` (more of the reply), `thought` (how long the last thinking
-         *     took), `tool`, `tool_output` (what a running call has printed so far), `tool_result`,
-         *     `steps` (what a delegated helper does), `plan`, `permission` and `permission_done` (an
-         *     external agent asks to use a tool), `error` and `done`.
+         * @description Start a reply. Follow it with `followChatReply`.
          */
         post: operations["sendChatMessage"];
         delete?: never;
@@ -1006,7 +1116,7 @@ export interface components {
             planning_enabled: boolean;
             /**
              * Delegation Enabled
-             * @default false
+             * @default true
              */
             delegation_enabled: boolean;
             /**
@@ -1026,6 +1136,13 @@ export interface components {
              * @default false
              */
             sandbox_enabled: boolean;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /** Disabled Skills */
+            disabled_skills?: string[];
         };
         /** Appearance */
         Appearance: {
@@ -1159,6 +1276,8 @@ export interface components {
             running: boolean;
             /** Plan */
             plan: components["schemas"]["PlanStep"][];
+            /** Errors */
+            errors: string[];
             /** Asking */
             asking: components["schemas"]["ChatPart"][];
             context: components["schemas"]["ContextUse"] | null;
@@ -1202,6 +1321,11 @@ export interface components {
             sources?: components["schemas"]["Source"][] | null;
             /** Steps */
             steps?: components["schemas"]["ChatStep"][] | null;
+            /**
+             * Agent
+             * @default
+             */
+            agent: string;
             /** Pictures */
             pictures?: string[] | null;
             /**
@@ -1436,6 +1560,13 @@ export interface components {
              */
             is_admin: boolean;
         };
+        /** NoteOut */
+        NoteOut: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+        };
         /** Onboarding */
         Onboarding: {
             /**
@@ -1606,6 +1737,37 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+        };
+        /** SkillDetail */
+        SkillDetail: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Own */
+            own: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Instructions */
+            instructions: string;
+        };
+        /** SkillIn */
+        SkillIn: {
+            /** Description */
+            description: string;
+            /** Instructions */
+            instructions: string;
+        };
+        /** SkillOut */
+        SkillOut: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Own */
+            own: boolean;
+            /** Enabled */
+            enabled: boolean;
         };
         /** Source */
         Source: {
@@ -2903,6 +3065,170 @@ export interface operations {
             };
         };
     };
+    listAiSkills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillOut"][];
+                };
+            };
+        };
+    };
+    getAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    saveAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SkillIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deleteAiSkill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listAiNotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"][];
+                };
+            };
+        };
+    };
+    deleteAiNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getChat: {
         parameters: {
             query?: never;
@@ -2934,6 +3260,37 @@ export interface operations {
             };
         };
     };
+    followChatReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sendChatMessage: {
         parameters: {
             query?: never;
@@ -2950,12 +3307,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": unknown;
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -2985,12 +3342,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": unknown;
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

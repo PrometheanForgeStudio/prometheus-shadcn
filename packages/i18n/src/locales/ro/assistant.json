@@ -48,6 +48,7 @@
     "running": "În curs",
     "done": "Gata",
     "denied": "Refuzat",
+    "askedBy": "Cerut de {{agent}}",
     "arguments": "Argumente",
     "result": "Rezultat",
     "picture": "Imagine {{number}}"
@@ -66,5 +67,10 @@
     "other": "Sau scrie propriul răspuns",
     "answer": "Răspunde",
     "skip": "Omite"
+  },
+  "context": {
+    "remove": "Nu mai trimite {{name}}",
+    "add": "Adaugă această pagină",
+    "references": "Elemente de menționat"
   }
 }

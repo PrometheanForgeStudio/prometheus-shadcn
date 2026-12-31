@@ -1,6 +1,6 @@
 import json
 
-from conftest import add_user, user_id
+from conftest import add_user, deferred_tool, user_id
 from fastapi.testclient import TestClient
 
 HEADERS = {"Accept": "application/json, text/event-stream"}
@@ -60,7 +60,7 @@ def test_tokens_stop_working(admin: TestClient) -> None:
 def test_a_full_control_token_does_what_the_web_app_does(admin: TestClient) -> None:
     secret = token(admin, full_control=True)
     offered = names(admin, secret)
-    assert {"createUser", "listUsers"} <= offered
+    assert {"createUser", "list_users"} <= offered
     # Not signing in, not tokens, not streams that wait for a run or job to end.
     assert not {"createMcpToken", "streamJobEvents"} & offered
 
@@ -88,3 +88,30 @@ def test_search_finds_only_tools_a_token_may_call(admin: TestClient) -> None:
     every = str(call(admin, secret, "search"))
     assert "list_audit_entries" in every
     assert "run_pipeline" not in every
+
+
+def test_a_client_can_load_tools_on_demand(admin: TestClient) -> None:
+    admin.app.state.tools.append(deferred_tool())
+    secret = token(admin)
+
+    def ask(method: str, **params: object) -> dict:
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        plain = TestClient(admin.app)
+        plain.portal = admin.portal
+        headers = {**HEADERS, "Authorization": f"Bearer {secret}"}
+        return plain.post("/api/mcp?load=on_demand", json=body, headers=headers).json()["result"]
+
+    def use(tool: str, **arguments: object) -> dict:
+        return ask("tools/call", name=tool, arguments=arguments)
+
+    listed = {t["name"] for t in ask("tools/list")["tools"]}
+    assert {"list_skills", "find_tools", "use_tool"} <= listed
+    assert "check_model" not in listed and "check_model" in names(admin, secret)
+    found = json.loads(use("find_tools", about="check a model")["content"][0]["text"])
+    assert "check_model" in {t["name"] for t in found}
+    assert all(t["input_schema"] for t in found)
+    users = use("use_tool", name="list_users")
+    assert json.loads(users["content"][0]["text"])[0]["username"] == "admin"
+    # What the token may do is the same.
+    assert use("use_tool", name="set_update_notice", arguments={"enabled": True})["isError"]
+    assert not admin.get("/api/settings/update").json()["enabled"]

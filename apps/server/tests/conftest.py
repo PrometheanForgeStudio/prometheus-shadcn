@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic_ai import Tool
 
 from prometheus import features
 from prometheus.config import Settings
@@ -41,6 +42,14 @@ def admin(anon: TestClient) -> TestClient:
     return anon
 
 
+def say(client: TestClient, url: str, **kwargs):
+    """Posts to a chat and returns the reply's event stream, or the refusal."""
+    res = client.post(url, **kwargs)
+    if res.status_code != 202:
+        return res
+    return client.get(url.rsplit("/", 1)[0] + "/events")
+
+
 def add_user(admin: TestClient, name: str = "alice", is_admin: bool = False) -> TestClient:
     """Create an account and return a client signed in as it."""
     password = "another long password"
@@ -56,3 +65,13 @@ def add_user(admin: TestClient, name: str = "alice", is_admin: bool = False) -> 
 
 def user_id(admin: TestClient, name: str) -> int:
     return next(u["id"] for u in admin.get("/api/users").json() if u["username"] == name)
+
+
+def deferred_tool() -> Tool:
+    """Stands in for a tool an agent loads only when it looks for it."""
+
+    def check_model() -> str:
+        """Check a model for problems."""
+        return "Fine."
+
+    return Tool(check_model, defer_loading=True)

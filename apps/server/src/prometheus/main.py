@@ -18,6 +18,8 @@ from prometheus.ai_secrets import encrypt_plaintext_secrets
 from prometheus.api import audit, auth, jobs, system, users
 from prometheus.api.settings import router as settings_router
 from prometheus.assistant.external import Asks
+from prometheus.assistant.interface import ui_tools
+from prometheus.assistant.skills import skill_tools
 from prometheus.assistant.turns import Turns
 from prometheus.auth.deps import require_admin, require_user
 from prometheus.auth.service import LoginThrottle
@@ -80,8 +82,15 @@ def create_app(
     app.include_router(users.router, prefix="/api", dependencies=[require_user])
     app.include_router(audit.router, prefix="/api", dependencies=[require_user])
     app.include_router(jobs.router, prefix="/api", dependencies=[require_user])
-    loaded = features.load(APP.features if enabled is None else enabled)
-    app.state.tools = [*CORE_TOOLS, *(tool for feature in loaded for tool in feature.tools)]
+    ids = APP.features if enabled is None else enabled
+    loaded = features.load(ids)
+    defaults = []
+    if "assistant" in ids:
+        roots = [f.skills() for f in loaded if f.skills]
+        defaults = [*skill_tools(roots), *ui_tools()]
+    offered = [*CORE_TOOLS, *defaults, *(tool for feature in loaded for tool in feature.tools)]
+    # A later tool takes the place of an earlier one of its name, so an app can replace one.
+    app.state.tools = list({tool.name: tool for tool in offered}.values())
     app.state.tools.append(search_tool(tuple(app.state.tools)))
     app.state.features = loaded
     app.state.actions = {a.id: a for feature in loaded for a in feature.actions}

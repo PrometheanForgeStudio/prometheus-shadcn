@@ -101,6 +101,11 @@ in the template.
 
 ### What the assistant does
 
+It reads skills (folders with a `SKILL.md`) before a task: those a feature brings and those the
+admin writes under Settings → Agent. With `show_ui` it draws tables, charts, forms and other
+blocks in the chat. A feature can add specialists to delegate to and text for a chat's agent, and
+a tool with the name of a built-in one takes its place.
+
 It runs on [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/). Always on:
 
 - Tool calls with broken JSON are repaired, a failing tool is reported to the model instead of
