@@ -32,6 +32,8 @@ export type PluginRegistrar = {
    * what the item is; the SDK only keeps it.
    */
   extend: (point: string, item: unknown) => void
+  /** The plugin's strings by language, such as `en` or `pt-BR`. */
+  translations: (byLanguage: Record<string, object>) => void
 }
 
 /** An approved plugin with web code, as the server lists it. */
@@ -50,6 +52,7 @@ export type Registration = {
   slots: { slot: SlotName; component: ComponentType }[]
   replaced: Map<string, ComponentType>
   extensions: { point: string; item: unknown }[]
+  translations: Record<string, object>
 }
 
 export type PluginState = {
@@ -124,6 +127,7 @@ export function register(
     slots: [],
     replaced: new Map(),
     extensions: [],
+    translations: {},
   }
   try {
     setup({
@@ -137,6 +141,8 @@ export function register(
         made.replaced.set(path, component)
       },
       extend: (point, item) => made.extensions.push({ point, item }),
+      translations: (byLanguage) =>
+        Object.assign(made.translations, byLanguage),
     })
   } catch (error) {
     // Half a plugin is not loaded.
