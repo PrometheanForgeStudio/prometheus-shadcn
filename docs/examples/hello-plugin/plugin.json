@@ -1,0 +1,8 @@
+{
+  "name": "hello",
+  "title": "Hello",
+  "version": "1.0.0",
+  "description": "An example plugin: a page, a dashboard card and its own styles.",
+  "sdk": 1,
+  "web": { "script": "web/index.js", "style": "web/index.css" }
+}

@@ -172,12 +172,24 @@ importers:
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
+      '@tailwindcss/postcss':
+        specifier: ^4.3.5
+        version: 4.3.5
       '@workspace/eslint-config':
         specifier: workspace:*
         version: link:packages/eslint-config
       '@workspace/typescript-config':
         specifier: workspace:*
         version: link:packages/typescript-config
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      postcss:
+        specifier: ^8.5.35
+        version: 8.5.35
+      postcss-selector-parser:
+        specifier: ^7.2.1
+        version: 7.2.1
       prettier:
         specifier: ^3.10.3
         version: 3.10.3

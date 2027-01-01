@@ -35,6 +35,7 @@ export type PluginWeb = {
   title: string
   hash: string
   script: string
+  style: string | null
   replaces: string[]
 }
 

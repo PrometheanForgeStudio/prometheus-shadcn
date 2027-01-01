@@ -22,6 +22,7 @@ import * as tabs from "@workspace/ui/components/tabs"
 import * as textarea from "@workspace/ui/components/textarea"
 import { toast } from "@workspace/ui/components/toast"
 
+import { PluginDialogContent, usePluginName } from "@workspace/plugin-sdk/name"
 import { register } from "@workspace/plugin-sdk/registry"
 
 /** The app's language, such as "pt-BR". */
@@ -47,6 +48,7 @@ export const SDK = {
     ...button,
     ...card,
     ...dialog,
+    DialogContent: PluginDialogContent,
     ...input,
     ...label,
     ...spinner,
@@ -57,6 +59,7 @@ export const SDK = {
   },
   toast,
   useLanguage,
+  usePluginName,
   fetch: apiFetch,
   register,
 }

@@ -4621,6 +4621,18 @@
             "maxLength": 200,
             "title": "Script"
           },
+          "style": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
           "replaces": {
             "items": {
               "type": "string",
@@ -4645,6 +4657,18 @@
             "type": "string",
             "maxLength": 200,
             "title": "Script"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
           },
           "replaces": {
             "items": {

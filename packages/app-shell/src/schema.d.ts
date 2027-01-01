@@ -1818,6 +1818,8 @@ export interface components {
         PluginWeb: {
             /** Script */
             script: string;
+            /** Style */
+            style?: string | null;
             /**
              * Replaces
              * @default []
@@ -1831,6 +1833,8 @@ export interface components {
         PluginWebEntry: {
             /** Script */
             script: string;
+            /** Style */
+            style?: string | null;
             /**
              * Replaces
              * @default []

@@ -156,6 +156,7 @@ def test_a_web_part_must_be_of_the_plugin(admin: TestClient, tmp_path: Path) -> 
     for name, web, word in (
         ("gone", {"script": "none.js"}, "web.script"),
         ("up", {"script": "../gone/plugin.json"}, "web.script"),
+        ("css", {"script": "plugin.json", "style": "none.css"}, "web.style"),
         ("lock", {"script": "plugin.json", "replaces": ["/settings/plugins/"]}, "replaced"),
     ):
         publish(tmp_path / name, "v1", web=web)
