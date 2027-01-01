@@ -5,7 +5,7 @@ Settings → Plugins from its address and a **tag or commit** (a branch moves, s
 A local repository's folder works as an address, for development.
 
 So far a plugin can bring web code (pages, menu entries, slots and replaced pages) and server
-routes. Tools, events, nodes and models are not loaded yet.
+code (routes, assistant tools and events). Nodes and models are not loaded yet.
 
 ## `plugin.json`
 
@@ -130,10 +130,41 @@ def register(plugin: ServerPlugin) -> None:
   your own modules relatively (`from . import words`).
 - It runs in the app's process with the app's rights. Only approved files are imported: each is
   checked as it is read. Code already loaded keeps running if files change, until a restart.
-- It is loaded when installed or approved, and otherwise at its first request, after the plugins
-  it needs. No restart is needed. One that fails, or takes over 30 seconds, is skipped and the
+- It is loaded when installed or approved, and when the app starts, after the plugins it needs.
+  No restart is needed. One that fails, or takes over 30 seconds, is skipped and the
   plugins page says why.
 - The app installs no Python packages for a plugin yet: use what the app already has.
 
-Not yet: background jobs, CLI commands, websockets, routes without a sign-in, and database
-tables.
+### Tools
+
+```python
+    @plugin.tool
+    def greetings() -> int:
+        """How often someone was greeted."""
+        return 3
+
+    @plugin.tool(requires_approval=True)
+    def forget_greetings() -> None:
+        """Start counting again."""
+```
+
+The assistant, and agents that use the app over MCP, get the tool while the plugin is installed.
+The docstring is what they read. **Say `requires_approval=True` for a tool that changes
+anything**: the chat then asks first, and it is kept from agents that may only look. A tool may
+take `ctx: RunContext[ToolContext]` first, for who is chatting. Its name must be free: a plugin
+whose tool has a taken name does not load. Start names with the plugin's.
+
+### Events
+
+```python
+    @plugin.on("user.*")
+    def noted(event: Event) -> None:
+        print(event.name, event.target, event.username)
+```
+
+Events are the audit log's actions (`user.create`, `plugins.install`, ...) and `job.succeeded`
+or `job.failed`, whose target is the job's title. The pattern may use `*`. A listener runs
+after the fact on the plugin's own thread, so it cannot stop anything; one that raises is logged.
+
+Not yet: watching or stopping a tool call, slash commands and skills, background jobs, CLI
+commands, websockets, routes without a sign-in, and database tables.
