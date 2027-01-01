@@ -210,6 +210,8 @@
     "removeConfirm": "제거",
     "installed": "{{name}} 설치됨",
     "broken": "{{name}}에서 이 내용을 표시하지 못했습니다.",
-    "noPage": "해당 플러그인 페이지가 없습니다."
+    "noPage": "해당 플러그인 페이지가 없습니다.",
+    "server": "서버에서 실행되는 코드가 포함되어 있습니다.",
+    "serverFailed": "서버 부분이 시작되지 않았습니다: {{error}}"
   }
 }

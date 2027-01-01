@@ -210,6 +210,8 @@
     "removeConfirm": "Retirer",
     "installed": "{{name}} installée",
     "broken": "{{name}} n'a pas pu afficher ceci.",
-    "noPage": "Cette page de plugin n'existe pas."
+    "noPage": "Cette page de plugin n'existe pas.",
+    "server": "Contient du code qui s'exécute sur le serveur.",
+    "serverFailed": "Sa partie serveur n'a pas démarré : {{error}}"
   }
 }

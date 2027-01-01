@@ -1,7 +1,8 @@
 """Plugins: a folder with a `plugin.json`, fetched from a Git address at a tag or commit.
 
 A plugin runs with the app's rights, so nothing of one is used until a person has seen what it
-is and approved those exact files, by their hash. Nothing here runs or imports anything.
+is and approved those exact files, by their hash. Nothing here runs or imports anything:
+see prometheus.plugin_host for that.
 
     <data>/plugins/<name>/        the files
     <data>/plugins/<name>.json    where they came from and what was approved
@@ -61,6 +62,13 @@ class PluginWeb(BaseModel):
     """The built-in pages it takes the place of, so that they don't flash first."""
 
 
+class PluginServer(BaseModel):
+    """The manifest's `server`: what the app's process runs. See prometheus.plugin_host."""
+
+    package: str = Field(pattern=r"^[a-z_][a-z0-9_]{0,63}$")
+    """A folder of the plugin holding a Python package with `register(plugin)`."""
+
+
 class PluginManifest(BaseModel):
     """What every plugin says about itself. Each reader takes its own sections and ignores
     the rest, so unknown keys are fine."""
@@ -72,6 +80,7 @@ class PluginManifest(BaseModel):
     sdk: int = SDK
     requires: list[PluginRequirement] = []
     web: PluginWeb | None = None
+    server: PluginServer | None = None
 
 
 class InstalledPlugin(PluginManifest):
@@ -81,6 +90,8 @@ class InstalledPlugin(PluginManifest):
     hash: str
     """Of the files as they are now."""
     state: Literal["approved", "changed"]
+    error: str | None = None
+    """Why its server part did not start."""
 
 
 class PluginWebEntry(PluginWeb):
@@ -195,6 +206,8 @@ def _manifest(root: Path) -> PluginManifest:
                 raise PluginError(f"{MANIFEST}: web.{key}: {path} is not a file of it")
         if taken := KEPT_PAGES.intersection(web.replaces):
             raise PluginError(f"{MANIFEST}: web.replaces: {min(taken)} cannot be replaced")
+    if (server := manifest.server) and not (root / server.package / "__init__.py").is_file():
+        raise PluginError(f"{MANIFEST}: server.package: {server.package} has no __init__.py")
     return manifest
 
 
@@ -312,6 +325,19 @@ def _record(data_dir: Path, manifest: PluginManifest, root: Path, source: dict) 
             "manifest": manifest.model_dump(),
         },
     )
+
+
+def record(data_dir: Path, name: str) -> dict | None:
+    """What was approved of an installed plugin."""
+    return _records(data_dir).get(name)
+
+
+def ready(data_dir: Path, name: str) -> InstalledPlugin | None:
+    """The plugin, if its files are as approved and what it needs is there."""
+    plugin = next((p for p in installed(data_dir) if p.name == name), None)
+    if plugin and plugin.state == "approved" and not _missing(data_dir, plugin):
+        return plugin
+    return None
 
 
 def web_entries(data_dir: Path) -> list[PluginWebEntry]:

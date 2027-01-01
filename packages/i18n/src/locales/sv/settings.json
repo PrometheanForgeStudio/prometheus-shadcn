@@ -210,6 +210,8 @@
     "removeConfirm": "Ta bort",
     "installed": "{{name}} har installerats",
     "broken": "{{name}} kunde inte visa detta.",
-    "noPage": "Det finns ingen sådan pluginsida."
+    "noPage": "Det finns ingen sådan pluginsida.",
+    "server": "Innehåller kod som körs på servern.",
+    "serverFailed": "Serverdelen startade inte: {{error}}"
   }
 }

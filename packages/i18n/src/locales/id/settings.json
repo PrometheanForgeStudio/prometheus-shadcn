@@ -210,6 +210,8 @@
     "removeConfirm": "Hapus",
     "installed": "{{name}} terpasang",
     "broken": "{{name}} tidak dapat menampilkan ini.",
-    "noPage": "Halaman plugin itu tidak ada."
+    "noPage": "Halaman plugin itu tidak ada.",
+    "server": "Berisi kode yang berjalan di server.",
+    "serverFailed": "Bagian servernya tidak berjalan: {{error}}"
   }
 }

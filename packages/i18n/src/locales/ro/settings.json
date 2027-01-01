@@ -212,6 +212,8 @@
     "removeConfirm": "Elimină",
     "installed": "{{name}} instalat",
     "broken": "{{name}} nu a putut afișa acest conținut.",
-    "noPage": "Nu există o astfel de pagină de plugin."
+    "noPage": "Nu există o astfel de pagină de plugin.",
+    "server": "Include cod care rulează pe server.",
+    "serverFailed": "Partea de server nu a pornit: {{error}}"
   }
 }

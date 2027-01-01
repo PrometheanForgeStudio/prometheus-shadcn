@@ -174,6 +174,11 @@ export function PluginsSettings() {
                 <ItemDescription className="break-all">
                   {plugin.address} · {plugin.ref}
                 </ItemDescription>
+                {plugin.error ? (
+                  <p className="text-sm break-all text-destructive">
+                    {t("plugins.serverFailed", { error: plugin.error })}
+                  </p>
+                ) : null}
               </ItemContent>
               <ItemActions>
                 {plugin.state === "changed" && plugin.hash ? (
@@ -233,6 +238,7 @@ export function PluginsSettings() {
                   commit: asked.plan.commit.slice(0, 12),
                 })}
               </p>
+              {asked.plan.server ? <p>{t("plugins.server")}</p> : null}
               {asked.plan.installed_version ? (
                 <p>
                   {t("plugins.update", {

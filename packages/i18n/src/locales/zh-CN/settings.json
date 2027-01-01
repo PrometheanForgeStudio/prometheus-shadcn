@@ -210,6 +210,8 @@
     "removeConfirm": "移除",
     "installed": "已安装 {{name}}",
     "broken": "{{name}} 无法显示此内容。",
-    "noPage": "没有这个插件页面。"
+    "noPage": "没有这个插件页面。",
+    "server": "包含在服务器上运行的代码。",
+    "serverFailed": "其服务器部分未能启动：{{error}}"
   }
 }

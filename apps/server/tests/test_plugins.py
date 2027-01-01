@@ -162,3 +162,107 @@ def test_a_web_part_must_be_of_the_plugin(admin: TestClient, tmp_path: Path) -> 
         publish(tmp_path / name, "v1", web=web)
         answer = inspect(admin, tmp_path / name)
         assert answer.status_code == 409 and word in answer.json()["detail"], answer.text
+
+
+HELLO = """
+from prometheus.plugin_api import AdminUser, ServerPlugin
+
+from .words import GREETING
+
+
+def register(plugin: ServerPlugin) -> None:
+    @plugin.router.get("/greet")
+    def greet() -> dict:
+        return {"said": GREETING}
+
+    @plugin.router.post("/count")
+    def count() -> int:
+        file = plugin.data_dir / "count"
+        number = int(file.read_text()) + 1 if file.exists() else 1
+        file.write_text(str(number))
+        return number
+
+    @plugin.router.get("/secret")
+    def secret(_user: AdminUser) -> str:
+        return "s"
+
+    @plugin.router.get("/later")
+    def later() -> str:
+        from . import extra
+
+        return extra.WORD
+"""
+
+
+def publish_server(repo: Path, code: str = HELLO, tag: str = "v1", greeting: str = "hi") -> None:
+    (repo / "server").mkdir(parents=True, exist_ok=True)
+    (repo / "server" / "__init__.py").write_text(code)
+    (repo / "server" / "words.py").write_text(f"GREETING = {greeting!r}")
+    (repo / "server" / "extra.py").write_text("WORD = 'approved'")
+    publish(repo, tag, server={"package": "server"})
+
+
+def test_server_routes_need_a_sign_in(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo)
+    assert admin.get("/api/plugins/hello/greet").status_code == 404
+    assert add(admin, repo).status_code == 204
+    assert admin.get("/api/plugins/hello/greet").json() == {"said": "hi"}
+    assert admin.post("/api/plugins/hello/count").json() == 1
+    assert admin.post("/api/plugins/hello/count").json() == 2
+    assert (tmp_path / "data" / "plugin-data" / "hello" / "count").read_text() == "2"
+
+    alice = add_user(admin, "alice")
+    assert alice.get("/api/plugins/hello/greet").status_code == 200
+    assert alice.get("/api/plugins/hello/secret").status_code == 403
+    del alice.headers["X-CSRF-Token"]
+    assert alice.post("/api/plugins/hello/count").status_code == 403
+    alice.cookies.clear()
+    for url in ("/api/plugins/hello/greet", "/api/plugins/none/greet"):
+        assert alice.get(url).status_code == 401  # which plugins exist is not told
+
+    assert admin.delete("/api/plugins/hello").status_code == 204
+    assert admin.get("/api/plugins/hello/greet").status_code == 404
+
+
+def test_a_new_version_takes_over(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo)
+    add(admin, repo)
+    publish_server(repo, tag="v2", greeting="hello")
+    assert add(admin, repo, "v2").status_code == 204
+    assert admin.get("/api/plugins/hello/greet").json() == {"said": "hello"}
+
+
+def test_only_approved_code_is_imported(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo)
+    add(admin, repo)
+    changed = tmp_path / "data" / "plugins" / "hello" / "server" / "extra.py"
+    changed.write_text("WORD = 'changed'")
+    with pytest.raises(ImportError, match="changed since"):
+        admin.get("/api/plugins/hello/later")  # imported only now, and no longer approved
+
+    # Not loaded yet when the files change: not loaded at all.
+    admin.app.state.plugin_host.drop("hello")
+    assert admin.get("/api/plugins/hello/greet").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("code", "why"),
+    [
+        ("raise RuntimeError('broken')", "broken"),
+        ("import not_installed_here", "not_installed_here"),
+        ("def register(p):\n    p.router.get('/files/x')(lambda: 1)", "are kept"),
+        ("import time\ntime.sleep(2)", "did not load within"),
+    ],
+)
+def test_a_server_part_that_fails_says_why(
+    admin: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str, why: str
+) -> None:
+    monkeypatch.setattr("prometheus.plugin_host.PATIENCE_SECONDS", 0.5)
+    repo = tmp_path / "bad"
+    publish_server(repo, code)
+    assert add(admin, repo).status_code == 204  # installed, and the app carries on
+    assert why in admin.get("/api/plugins").json()[0]["error"]
+    assert admin.get("/api/plugins/bad/greet").status_code == 404

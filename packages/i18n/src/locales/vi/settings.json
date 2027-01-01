@@ -210,6 +210,8 @@
     "removeConfirm": "Gỡ",
     "installed": "Đã cài {{name}}",
     "broken": "{{name}} không hiển thị được nội dung này.",
-    "noPage": "Không có trang plugin đó."
+    "noPage": "Không có trang plugin đó.",
+    "server": "Có mã chạy trên máy chủ.",
+    "serverFailed": "Phần máy chủ không khởi động được: {{error}}"
   }
 }
