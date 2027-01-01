@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
 from prometheus import __version__, features
-from prometheus.api import audit, auth, jobs, system, users
+from prometheus.api import audit, auth, jobs, plugins, system, users
 from prometheus.api.settings import router as settings_router
 from prometheus.auth.deps import require_admin, require_user
 from prometheus.auth.service import LoginThrottle
@@ -70,6 +70,7 @@ def create_app(
     app.include_router(users.router, prefix="/api", dependencies=[require_user])
     app.include_router(audit.router, prefix="/api", dependencies=[require_user])
     app.include_router(jobs.router, prefix="/api", dependencies=[require_user])
+    app.include_router(plugins.router, prefix="/api", dependencies=[require_user])
     ids = APP.features if enabled is None else enabled
     loaded = features.load(ids)
     app.state.features = loaded
