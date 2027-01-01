@@ -208,6 +208,8 @@
     "removeTitle": "{{name}} を削除しますか？",
     "removeDescription": "ファイルは削除されます。保存したデータは残ります。",
     "removeConfirm": "削除",
-    "installed": "{{name}} をインストールしました"
+    "installed": "{{name}} をインストールしました",
+    "broken": "{{name}} はこれを表示できませんでした。",
+    "noPage": "そのプラグインのページはありません。"
   }
 }

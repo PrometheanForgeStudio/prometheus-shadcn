@@ -350,6 +350,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/plugins/web": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugin Web
+         * @description What the app loads, for everyone signed in.
+         */
+        get: operations["listPluginWeb"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/plugins/inspect": {
         parameters: {
             query?: never;
@@ -1492,6 +1512,7 @@ export interface components {
              * @default []
              */
             requires: components["schemas"]["PluginRequirement"][];
+            web?: components["schemas"]["PluginWeb"] | null;
             /** Address */
             address: string;
             /** Ref */
@@ -1753,6 +1774,7 @@ export interface components {
              * @default []
              */
             requires: components["schemas"]["PluginRequirement"][];
+            web?: components["schemas"]["PluginWeb"] | null;
             /** Address */
             address: string;
             /** Ref */
@@ -1788,6 +1810,38 @@ export interface components {
             address: string;
             /** Ref */
             ref: string;
+        };
+        /**
+         * PluginWeb
+         * @description The manifest's `web`: what the app in the browser loads.
+         */
+        PluginWeb: {
+            /** Script */
+            script: string;
+            /**
+             * Replaces
+             * @default []
+             */
+            replaces: string[];
+        };
+        /**
+         * PluginWebEntry
+         * @description What the app needs to load a plugin.
+         */
+        PluginWebEntry: {
+            /** Script */
+            script: string;
+            /**
+             * Replaces
+             * @default []
+             */
+            replaces: string[];
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Hash */
+            hash: string;
         };
         /** ProviderField */
         ProviderField: {
@@ -2700,6 +2754,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listPluginWeb: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginWebEntry"][];
                 };
             };
         };

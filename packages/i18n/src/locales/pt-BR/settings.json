@@ -208,6 +208,8 @@
     "removeTitle": "Remover {{name}}?",
     "removeDescription": "Os arquivos são excluídos. Os dados salvos ficam.",
     "removeConfirm": "Remover",
-    "installed": "{{name}} instalado"
+    "installed": "{{name}} instalado",
+    "broken": "{{name}} não conseguiu mostrar isto.",
+    "noPage": "Essa página de plugin não existe."
   }
 }

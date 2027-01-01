@@ -212,6 +212,8 @@
     "removeTitle": "Odebrat {{name}}?",
     "removeDescription": "Jeho soubory se smažou. Uložená data zůstanou.",
     "removeConfirm": "Odebrat",
-    "installed": "{{name}} nainstalován"
+    "installed": "{{name}} nainstalován",
+    "broken": "{{name}} nemohl toto zobrazit.",
+    "noPage": "Taková stránka pluginu neexistuje."
   }
 }

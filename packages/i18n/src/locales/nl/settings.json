@@ -208,6 +208,8 @@
     "removeTitle": "{{name}} verwijderen?",
     "removeDescription": "De bestanden worden verwijderd. Opgeslagen gegevens blijven.",
     "removeConfirm": "Verwijderen",
-    "installed": "{{name}} geïnstalleerd"
+    "installed": "{{name}} geïnstalleerd",
+    "broken": "{{name}} kon dit niet tonen.",
+    "noPage": "Deze pluginpagina bestaat niet."
   }
 }

@@ -26,8 +26,14 @@ def publish(repo: Path, tag: str, **manifest: object) -> None:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     path = tmp_path / "hello"
-    publish(path, "v1", web={"script": "plugin.js"})
+    publish(path, "v1")
     return path
+
+
+def publish_web(repo: Path, tag: str = "v1", **web: object) -> None:
+    (repo / "web").mkdir(parents=True, exist_ok=True)
+    (repo / "web" / "index.js").write_text("// hello")
+    publish(repo, tag, web={"script": "web/index.js", **web})
 
 
 def inspect(client: TestClient, repo: Path, ref: str = "v1"):
@@ -109,3 +115,49 @@ def test_only_a_signed_in_admin(admin: TestClient, repo: Path) -> None:
     alice = add_user(admin, "alice")
     assert alice.get("/api/plugins").status_code == 403
     assert inspect(alice, repo).status_code == 403
+
+
+def test_web_files_are_served_only_as_approved(
+    admin: TestClient, tmp_path: Path
+) -> None:
+    repo = tmp_path / "page"
+    publish_web(repo, replaces=["/"])
+    assert add(admin, repo).status_code == 204
+    alice = add_user(admin, "alice")  # everyone signed in loads plugins
+    [entry] = alice.get("/api/plugins/web").json()
+    assert (entry["name"], entry["script"], entry["replaces"]) == ("page", "web/index.js", ["/"])
+    served = alice.get("/api/plugins/page/files/web/index.js")
+    assert (served.status_code, served.text) == (200, "// hello")
+    assert served.headers["content-type"].startswith("text/javascript")
+    assert alice.get("/api/plugins/page/files/web/%2e%2e/%2e%2e/page.json").status_code == 404
+    alice.cookies.clear()
+    assert alice.get("/api/plugins/page/files/web/index.js").status_code == 401
+
+    (tmp_path / "data" / "plugins" / "page" / "web" / "index.js").write_text("// other")
+    assert admin.get("/api/plugins/web").json() == []
+    assert admin.get("/api/plugins/page/files/web/index.js").status_code == 404
+
+
+def test_web_plugins_load_after_what_they_need(admin: TestClient, tmp_path: Path) -> None:
+    base, extra = tmp_path / "zbase", tmp_path / "addon"
+    publish_web(base)
+    (extra / "web").mkdir(parents=True)
+    (extra / "web" / "index.js").write_text("// addon")
+    needs = [{"name": "zbase", "version": "1.0.0"}]
+    publish(extra, "v1", web={"script": "web/index.js"}, requires=needs)
+    add(admin, base)
+    assert add(admin, extra).status_code == 204
+    assert [e["name"] for e in admin.get("/api/plugins/web").json()] == ["zbase", "addon"]
+    (tmp_path / "data" / "plugins" / "zbase" / "web" / "index.js").write_text("// other")
+    assert admin.get("/api/plugins/web").json() == []  # and not without it
+
+
+def test_a_web_part_must_be_of_the_plugin(admin: TestClient, tmp_path: Path) -> None:
+    for name, web, word in (
+        ("gone", {"script": "none.js"}, "web.script"),
+        ("up", {"script": "../gone/plugin.json"}, "web.script"),
+        ("lock", {"script": "plugin.json", "replaces": ["/settings/plugins/"]}, "replaced"),
+    ):
+        publish(tmp_path / name, "v1", web=web)
+        answer = inspect(admin, tmp_path / name)
+        assert answer.status_code == 409 and word in answer.json()["detail"], answer.text

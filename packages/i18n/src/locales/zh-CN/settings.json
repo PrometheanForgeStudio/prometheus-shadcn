@@ -208,6 +208,8 @@
     "removeTitle": "移除 {{name}}？",
     "removeDescription": "插件文件会被删除，它保存的数据会保留。",
     "removeConfirm": "移除",
-    "installed": "已安装 {{name}}"
+    "installed": "已安装 {{name}}",
+    "broken": "{{name}} 无法显示此内容。",
+    "noPage": "没有这个插件页面。"
   }
 }

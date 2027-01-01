@@ -208,6 +208,8 @@
     "removeTitle": "Hapus {{name}}?",
     "removeDescription": "Berkasnya dihapus. Data yang disimpannya tetap ada.",
     "removeConfirm": "Hapus",
-    "installed": "{{name}} terpasang"
+    "installed": "{{name}} terpasang",
+    "broken": "{{name}} tidak dapat menampilkan ini.",
+    "noPage": "Halaman plugin itu tidak ada."
   }
 }

@@ -17,6 +17,7 @@
     "@workspace/assistant": "workspace:*",
     "@workspace/chat": "workspace:*",
     "@workspace/i18n": "workspace:*",
+    "@workspace/plugin-sdk": "workspace:*",
     "@workspace/ui": "workspace:*",
     "embla-carousel-autoplay": "^8.6.0",
     "i18next": "^27.2.13",

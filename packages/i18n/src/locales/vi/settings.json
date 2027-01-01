@@ -208,6 +208,8 @@
     "removeTitle": "Gỡ {{name}}?",
     "removeDescription": "Các tệp của plugin bị xóa. Dữ liệu đã lưu vẫn còn.",
     "removeConfirm": "Gỡ",
-    "installed": "Đã cài {{name}}"
+    "installed": "Đã cài {{name}}",
+    "broken": "{{name}} không hiển thị được nội dung này.",
+    "noPage": "Không có trang plugin đó."
   }
 }

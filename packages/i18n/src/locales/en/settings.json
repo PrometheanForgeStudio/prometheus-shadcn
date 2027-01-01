@@ -212,6 +212,8 @@
     "removeTitle": "Remove {{name}}?",
     "removeDescription": "Its files are deleted. Data it saved stays.",
     "removeConfirm": "Remove",
-    "installed": "{{name}} installed"
+    "installed": "{{name}} installed",
+    "broken": "{{name}} couldn't show this.",
+    "noPage": "There is no such plugin page."
   }
 }

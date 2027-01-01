@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -31,6 +31,9 @@ NAME = r"^[a-z0-9][a-z0-9-]{0,63}$"
 VERSION = r"^\d{1,6}\.\d{1,6}\.\d{1,6}$"
 MAX_BYTES = 200 * 1024 * 1024
 MAX_FILES = 5000
+WEB_PATH = r"^/(?:[a-z0-9-]+/)*$"
+# Where a plugin is removed, and where plugin pages are shown: no plugin takes these.
+KEPT_PAGES = {"/settings/plugins/", "/p/"}
 
 _lock = threading.Lock()
 
@@ -47,6 +50,15 @@ class PluginRequirement(BaseModel):
     """Where to get it."""
 
 
+class PluginWeb(BaseModel):
+    """The manifest's `web`: what the app in the browser loads."""
+
+    script: str = Field(max_length=200)
+    """A path in the plugin, run in the app."""
+    replaces: list[Annotated[str, Field(pattern=WEB_PATH, max_length=200)]] = []
+    """The built-in pages it takes the place of, so that they don't flash first."""
+
+
 class PluginManifest(BaseModel):
     """What every plugin says about itself. Each reader takes its own sections and ignores
     the rest, so unknown keys are fine."""
@@ -57,6 +69,7 @@ class PluginManifest(BaseModel):
     description: str = Field(default="", max_length=1000)
     sdk: int = SDK
     requires: list[PluginRequirement] = []
+    web: PluginWeb | None = None
 
 
 class InstalledPlugin(PluginManifest):
@@ -66,6 +79,14 @@ class InstalledPlugin(PluginManifest):
     hash: str
     """Of the files as they are now."""
     state: Literal["approved", "changed"]
+
+
+class PluginWebEntry(PluginWeb):
+    """What the app needs to load a plugin."""
+
+    name: str
+    title: str
+    hash: str
 
 
 class PluginPlan(PluginManifest):
@@ -132,14 +153,14 @@ def _fetch(address: str, ref: str, into: Path) -> str:
     return commit
 
 
-def _digest(root: Path) -> tuple[str, int, int]:
-    """(hash, files, bytes) of everything under `root`."""
+def _digest(root: Path) -> tuple[str, dict[str, str], int]:
+    """(hash, each file's hash, bytes) of everything under `root`."""
     entries = sorted(
         (path.relative_to(root).as_posix(), path) for path in root.rglob("*") if not path.is_dir()
     )
     if len(entries) > MAX_FILES:
         raise PluginError(f"A plugin may hold {MAX_FILES} files at most")
-    whole, size = hashlib.sha256(), 0
+    whole, size, each = hashlib.sha256(), 0, {}
     for name, path in entries:
         if path.is_symlink() or not path.is_file():
             raise PluginError(f"{name} is not a plain file")
@@ -148,8 +169,9 @@ def _digest(root: Path) -> tuple[str, int, int]:
             raise PluginError(f"A plugin may be {MAX_BYTES // 1024 // 1024} MB at most")
         with path.open("rb") as file:
             content = hashlib.file_digest(file, "sha256").hexdigest()
+        each[name] = content
         whole.update(f"{name}\0{content}\n".encode())
-    return whole.hexdigest(), len(entries), size
+    return whole.hexdigest(), each, size
 
 
 def _manifest(root: Path) -> PluginManifest:
@@ -163,6 +185,13 @@ def _manifest(root: Path) -> PluginManifest:
         raise PluginError(f"{MANIFEST}: {where}: {first['msg']}") from exc
     if manifest.sdk != SDK:
         raise PluginError(f"It needs plugin SDK {manifest.sdk}; this app has {SDK}")
+    if web := manifest.web:
+        # The whole path is looked up among the approved files, so only a file in the
+        # plugin can ever be served.
+        if not (root / web.script).is_file() or ".." in Path(web.script).parts:
+            raise PluginError(f"{MANIFEST}: web.script: {web.script} is not a file of it")
+        if taken := KEPT_PAGES.intersection(web.replaces):
+            raise PluginError(f"{MANIFEST}: web.replaces: {min(taken)} cannot be replaced")
     return manifest
 
 
@@ -240,7 +269,7 @@ def inspect(data_dir: Path, address: str, ref: str) -> PluginPlan:
             ref=ref,
             commit=commit,
             hash=digest,
-            files=files,
+            files=len(files),
             bytes=size,
             missing=_missing(data_dir, manifest),
             installed_version=before["manifest"]["version"] if before else None,
@@ -262,22 +291,59 @@ def install(data_dir: Path, digest: str) -> str:
         target = folder(data_dir) / manifest.name
         _remove(target)
         files_dir.rename(target)
-        _record(data_dir, manifest, digest, source)
+        _record(data_dir, manifest, target, source)
         _remove(staging)
         return manifest.name
 
 
-def _record(data_dir: Path, manifest: PluginManifest, digest: str, source: dict) -> None:
+def _record(data_dir: Path, manifest: PluginManifest, root: Path, source: dict) -> None:
+    digest, files, _size = _digest(root)
     _save(
         data_dir,
         manifest.name,
         {
             **{key: source[key] for key in ("address", "ref", "commit")},
             "hash": digest,
+            "files": files,
             "approved_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "manifest": manifest.model_dump(),
         },
     )
+
+
+def web_entries(data_dir: Path) -> list[PluginWebEntry]:
+    """The approved plugins with web code, each after those it needs. One that misses
+    a requirement is left out."""
+    waiting = [p for p in installed(data_dir) if p.state == "approved"]
+    have: set[str] = set()
+    out = []
+    while ready := [p for p in waiting if all(need.name in have for need in p.requires)]:
+        for plugin in ready:
+            have.add(plugin.name)
+            waiting.remove(plugin)
+            if plugin.web and not _missing(data_dir, plugin):
+                out.append(
+                    PluginWebEntry(
+                        **plugin.web.model_dump(),
+                        name=plugin.name,
+                        title=plugin.title,
+                        hash=plugin.hash,
+                    )
+                )
+    return out
+
+
+def read(data_dir: Path, name: str, path: str) -> bytes | None:
+    """A file of a plugin, only if it is still the one that was approved."""
+    record = _records(data_dir).get(name)
+    wanted = record.get("files", {}).get(path) if record else None
+    if wanted is None:
+        return None
+    try:
+        content = (folder(data_dir) / name / path).read_bytes()
+    except OSError:
+        return None
+    return content if hashlib.sha256(content).hexdigest() == wanted else None
 
 
 def _known(data_dir: Path, name: str) -> dict:
@@ -295,7 +361,7 @@ def approve(data_dir: Path, name: str, digest: str) -> None:
         manifest = _manifest(root)
         if _digest(root)[0] != digest or manifest.name != name:
             raise PluginError("The files changed again: look at the plugin once more")
-        _record(data_dir, manifest, digest, record)
+        _record(data_dir, manifest, root, record)
 
 
 def remove(data_dir: Path, name: str) -> None:
