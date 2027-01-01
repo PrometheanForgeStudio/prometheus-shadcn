@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   extensionsAt,
   getState,
+  isPluginPath,
   list,
   register,
 } from "../packages/plugin-sdk/src/registry.ts"
@@ -47,5 +48,19 @@ test("a plugin's strings are gathered by language", () => {
     en: { Hello: "Hello" },
     de: { Hello: "Hallo" },
   })
+  list([])
+})
+
+test("a menu entry leads to a page, or to an address the plugin replaces", () => {
+  list([{ ...plugin("a"), replaces: ["/runs/"] }])
+  assert.ok(isPluginPath("/runs"))
+  assert.ok(isPluginPath("/runs/"))
+  assert.ok(!isPluginPath("/run/"))
+
+  register("a", (p) => p.menu({ path: "/runs/", title: "Runs" }))
+  assert.equal(getState().registered.get("a").menu.length, 1)
+  list([{ ...plugin("a", "2"), replaces: [] }])
+  register("a", (p) => p.menu({ path: "/runs/", title: "Runs" })) // refused
+  assert.equal(getState().registered.get("a"), undefined)
   list([])
 })

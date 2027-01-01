@@ -12,9 +12,11 @@ import {
   EMPTY,
   extensionsAt,
   getState,
+  isPluginPath,
   subscribe,
   type PluginMenuDef,
   type SlotName,
+  withSlash,
 } from "@workspace/plugin-sdk/registry"
 import { usePluginTitles } from "@workspace/plugin-sdk/text"
 
@@ -65,10 +67,30 @@ export function PluginContained({
   )
 }
 
+/**
+ * A link to an address a plugin draws goes there in place: the app's router knows no page for
+ * it and would load the whole app again.
+ */
+function follow(event: MouseEvent) {
+  const { defaultPrevented, button, metaKey, ctrlKey, shiftKey, altKey } = event
+  if (defaultPrevented || button || metaKey || ctrlKey || shiftKey || altKey)
+    return
+  const link = (event.target as Element).closest?.<HTMLAnchorElement>("a[href]")
+  if (!link || link.hasAttribute("download")) return
+  if (link.target && link.target !== "_self") return
+  if (link.origin !== location.origin || !isPluginPath(link.pathname)) return
+  // Next's own link sees this and does nothing.
+  event.preventDefault()
+  history.pushState(null, "", link.href)
+  window.scrollTo(0, 0)
+}
+
 /** Loads the plugins. Put it once inside the signed-in app. */
 export function PluginLoader() {
   React.useEffect(() => {
     void refreshPlugins()
+    document.addEventListener("click", follow, true)
+    return () => document.removeEventListener("click", follow, true)
   }, [])
   return null
 }
@@ -95,7 +117,7 @@ export function Replaceable({
   children: React.ReactNode
 }) {
   const { listed, settled, registered } = usePlugins()
-  const key = path.endsWith("/") ? path : `${path}/`
+  const key = withSlash(path)
   // Until the server has said, showing the built-in page could make it flash.
   if (!listed) return <Spinner className="mx-auto" />
   const plugin = listed.find((p) => p.replaces.includes(key))?.name
@@ -161,7 +183,7 @@ export function usePluginMenu(): (PluginMenuDef & {
       ...entry,
       title: title(plugin, entry.title),
       plugin,
-      url: pluginPageUrl(plugin, entry.page),
+      url: entry.path ?? pluginPageUrl(plugin, entry.page!),
     }))
   )
 }
