@@ -737,6 +737,32 @@
         }
       }
     },
+    "/api/plugins/web": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "List Plugin Web",
+        "description": "What the app loads, for everyone signed in.",
+        "operationId": "listPluginWeb",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PluginWebEntry"
+                  },
+                  "type": "array",
+                  "title": "Response Listpluginweb"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/plugins/inspect": {
       "post": {
         "tags": [
@@ -3681,6 +3707,16 @@
             "title": "Requires",
             "default": []
           },
+          "web": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginWeb"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "address": {
             "type": "string",
             "title": "Address"
@@ -4461,6 +4497,16 @@
             "title": "Requires",
             "default": []
           },
+          "web": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginWeb"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "address": {
             "type": "string",
             "title": "Address"
@@ -4567,6 +4613,71 @@
           "ref"
         ],
         "title": "PluginSource"
+      },
+      "PluginWeb": {
+        "properties": {
+          "script": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Script"
+          },
+          "replaces": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^/(?:[a-z0-9-]+/)*$"
+            },
+            "type": "array",
+            "title": "Replaces",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "script"
+        ],
+        "title": "PluginWeb",
+        "description": "The manifest's `web`: what the app in the browser loads."
+      },
+      "PluginWebEntry": {
+        "properties": {
+          "script": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Script"
+          },
+          "replaces": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^/(?:[a-z0-9-]+/)*$"
+            },
+            "type": "array",
+            "title": "Replaces",
+            "default": []
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "script",
+          "name",
+          "title",
+          "hash"
+        ],
+        "title": "PluginWebEntry",
+        "description": "What the app needs to load a plugin."
       },
       "ProviderField": {
         "properties": {

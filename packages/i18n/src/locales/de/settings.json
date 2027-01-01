@@ -208,6 +208,8 @@
     "removeTitle": "{{name}} entfernen?",
     "removeDescription": "Die Dateien werden gelöscht. Gespeicherte Daten bleiben.",
     "removeConfirm": "Entfernen",
-    "installed": "{{name}} installiert"
+    "installed": "{{name}} installiert",
+    "broken": "{{name}} konnte das nicht anzeigen.",
+    "noPage": "Diese Plugin-Seite gibt es nicht."
   }
 }

@@ -208,6 +208,8 @@
     "removeTitle": "{{name}} हटाएँ?",
     "removeDescription": "इसकी फ़ाइलें मिटा दी जाती हैं। सहेजा गया डेटा बना रहता है।",
     "removeConfirm": "हटाएँ",
-    "installed": "{{name}} इंस्टॉल हुआ"
+    "installed": "{{name}} इंस्टॉल हुआ",
+    "broken": "{{name}} इसे नहीं दिखा सका।",
+    "noPage": "ऐसा कोई प्लगइन पेज नहीं है।"
   }
 }

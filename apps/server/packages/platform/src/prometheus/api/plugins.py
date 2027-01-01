@@ -1,11 +1,14 @@
-"""Installing and approving plugins (admins only). See prometheus.plugins."""
+"""Installing and approving plugins (admins only), and serving their web files to
+whoever is signed in. See prometheus.plugins."""
 
 from __future__ import annotations
 
+import mimetypes
 from collections.abc import Callable
+from pathlib import PurePosixPath
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
 from pydantic import BaseModel, Field
 
 from prometheus import audit, plugins
@@ -45,6 +48,30 @@ def _try[T](change: Callable[[], T]) -> T:
 @router.get("", operation_id="listPlugins")
 def list_plugins(_user: AdminUser, config: SettingsStore) -> list[plugins.InstalledPlugin]:
     return plugins.installed(config.data_dir)
+
+
+@router.get("/web", operation_id="listPluginWeb")
+def list_plugin_web(config: SettingsStore) -> list[plugins.PluginWebEntry]:
+    """What the app loads, for everyone signed in."""
+    return plugins.web_entries(config.data_dir)
+
+
+WEB_TYPES = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css"}
+
+
+@router.get("/{name}/files/{path:path}", include_in_schema=False)
+def plugin_file(name: PluginName, path: str, config: SettingsStore) -> Response:
+    content = plugins.read(config.data_dir, name, path)
+    if content is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such approved file")
+    suffix = PurePosixPath(path).suffix.lower()
+    media = WEB_TYPES.get(suffix) or mimetypes.guess_type(path)[0]
+    return Response(
+        content,
+        media_type=media or "application/octet-stream",
+        # The address carries the plugin's hash, but a changed file must stop at once.
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @router.post("/inspect", operation_id="inspectPlugin")

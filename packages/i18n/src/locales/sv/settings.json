@@ -208,6 +208,8 @@
     "removeTitle": "Ta bort {{name}}?",
     "removeDescription": "Filerna raderas. Sparade data finns kvar.",
     "removeConfirm": "Ta bort",
-    "installed": "{{name}} har installerats"
+    "installed": "{{name}} har installerats",
+    "broken": "{{name}} kunde inte visa detta.",
+    "noPage": "Det finns ingen sådan pluginsida."
   }
 }

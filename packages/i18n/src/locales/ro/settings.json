@@ -210,6 +210,8 @@
     "removeTitle": "Elimini {{name}}?",
     "removeDescription": "Fișierele sale se șterg. Datele salvate rămân.",
     "removeConfirm": "Elimină",
-    "installed": "{{name}} instalat"
+    "installed": "{{name}} instalat",
+    "broken": "{{name}} nu a putut afișa acest conținut.",
+    "noPage": "Nu există o astfel de pagină de plugin."
   }
 }

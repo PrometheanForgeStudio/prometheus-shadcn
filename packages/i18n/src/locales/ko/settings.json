@@ -208,6 +208,8 @@
     "removeTitle": "{{name}}을(를) 제거할까요?",
     "removeDescription": "파일은 삭제되고 저장한 데이터는 남습니다.",
     "removeConfirm": "제거",
-    "installed": "{{name}} 설치됨"
+    "installed": "{{name}} 설치됨",
+    "broken": "{{name}}에서 이 내용을 표시하지 못했습니다.",
+    "noPage": "해당 플러그인 페이지가 없습니다."
   }
 }

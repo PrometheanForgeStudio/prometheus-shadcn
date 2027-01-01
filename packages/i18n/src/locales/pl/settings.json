@@ -212,6 +212,8 @@
     "removeTitle": "Usunąć {{name}}?",
     "removeDescription": "Pliki wtyczki zostaną usunięte. Zapisane dane zostaną.",
     "removeConfirm": "Usuń",
-    "installed": "Zainstalowano {{name}}"
+    "installed": "Zainstalowano {{name}}",
+    "broken": "{{name}} nie mógł tego wyświetlić.",
+    "noPage": "Nie ma takiej strony wtyczki."
   }
 }

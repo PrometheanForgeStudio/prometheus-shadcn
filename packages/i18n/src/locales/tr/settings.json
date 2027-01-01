@@ -208,6 +208,8 @@
     "removeTitle": "{{name}} kaldırılsın mı?",
     "removeDescription": "Dosyaları silinir. Kaydettiği veriler kalır.",
     "removeConfirm": "Kaldır",
-    "installed": "{{name}} kuruldu"
+    "installed": "{{name}} kuruldu",
+    "broken": "{{name}} bunu gösteremedi.",
+    "noPage": "Böyle bir eklenti sayfası yok."
   }
 }

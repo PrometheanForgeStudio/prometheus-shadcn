@@ -208,6 +208,8 @@
     "removeTitle": "要移除 {{name}} 嗎？",
     "removeDescription": "外掛檔案會刪除，它儲存的資料會保留。",
     "removeConfirm": "移除",
-    "installed": "已安裝 {{name}}"
+    "installed": "已安裝 {{name}}",
+    "broken": "{{name}} 無法顯示此內容。",
+    "noPage": "沒有這個外掛頁面。"
   }
 }

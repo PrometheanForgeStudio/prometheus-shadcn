@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next"
 
 import { errorMessage } from "@workspace/api-client"
 import { api, type Schemas } from "@workspace/app-shell/api"
+import { refreshPlugins } from "@workspace/plugin-sdk/loader"
 import { formatBytes } from "@workspace/app-shell/lib/format"
 import {
   AlertDialog,
@@ -109,7 +110,7 @@ export function PluginsSettings() {
         type: "success",
         title: t("plugins.installed", { name: asked.plan.title }),
       })
-    await load()
+    await Promise.all([load(), refreshPlugins()])
   }
 
   const subject = asked?.what === "install" ? asked.plan : asked?.plugin
