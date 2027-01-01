@@ -47,6 +47,9 @@ folder, database, cookie and environment variables; `{{app}}` in a translation b
 name. The Python package stays `prometheus`, so template changes are easy to bring over.
 Then replace the logo in `apps/web/components/logo.tsx` and `apps/web/app/icon.svg`.
 
+To ship plugins with the app, add `--plugin <repository>#<tag>` for each, what a plugin needs
+first. The app installs them on its first start, checked against the hash recorded in `app.json`.
+
 ## Updating an app from the template
 
 From a checkout of this template, with the app's work committed:

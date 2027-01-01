@@ -48,6 +48,17 @@ jobs:
           uv run pytest -q
       - name: An app can take later template changes
         run: node --test scripts/flow-graph.test.mjs scripts/update-app.test.mjs scripts/build-plugin.test.mjs scripts/plugin-registry.test.mjs
+      - name: An app ships the plugins it is created with
+        run: |
+          plugin="$RUNNER_TEMP/plugin"
+          mkdir "$plugin"
+          echo '{"name": "notes", "title": "Notes", "version": "1.0.0", "description": "Notes.", "licence": "MIT"}' > "$plugin/plugin.json"
+          git -C "$plugin" init -q
+          git -C "$plugin" add -A
+          git -C "$plugin" -c user.name=CI -c user.email=ci@example.invalid commit -qm one
+          git -C "$plugin" tag v1
+          node scripts/create-app.mjs "$RUNNER_TEMP/plugged" --name Plugged --slug plugged --repo acme/plugged --plugin "$plugin#v1"
+          test "$(node -p 'require(process.argv[1]).plugins[0].ref' "$RUNNER_TEMP/plugged/apps/server/src/prometheus/app.json")" = v1
       - name: An app with every feature off still passes its server tests
         run: |
           node scripts/create-app.mjs "$RUNNER_TEMP/bare" --name Bare --slug bare --repo acme/bare --features ""
