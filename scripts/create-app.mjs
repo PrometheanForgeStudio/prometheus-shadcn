@@ -1,6 +1,7 @@
 // Creates a new app from this template:
 //   pnpm create-app ../notes --name Notes --slug notes --repo acme/notes
 // Optional: --description "..." and --features assistant,updates (default: all; "" for none).
+// --plugin <repository>#<tag> ships a plugin with the app; repeat it, what a plugin needs first.
 //
 // Copies the files git tracks, writes the new app's identity into them and records in
 // .template.json which template commit they came from, for later updates. The server's
@@ -37,6 +38,7 @@ const { values, positionals } = parseArgs({
     repo: { type: "string" },
     description: { type: "string" },
     features: { type: "string" },
+    plugin: { type: "string", multiple: true, default: [] },
   },
 })
 const [target] = positionals
@@ -68,6 +70,24 @@ const unknown = features.filter((f) => !available.includes(f))
 if (unknown.length) {
   fail(`unknown feature ${unknown.join(", ")} (there is: ${available.join(", ")})`)
 }
+
+// Read and hashed before anything is written, so that a wrong one leaves no half app behind.
+const plugins = values.plugin.map((given) => {
+  const at = given.lastIndexOf("#")
+  const [address, ref] = [given.slice(0, at), given.slice(at + 1)]
+  if (at < 1 || !ref) fail(`--plugin must be <repository>#<tag>, not ${given}`)
+  try {
+    const printed = execFileSync("uv", ["run", "prometheus", "pin-plugin", address, ref], {
+      cwd: path.join(root, "apps/server"),
+      env: { ...process.env, VIRTUAL_ENV: undefined },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    return JSON.parse(printed.trim().split("\n").at(-1))
+  } catch (error) {
+    return fail(`couldn't read the plugin ${given}: ${(error.stderr || error.message).trim()}`)
+  }
+})
 
 // pnpm runs scripts from the repo root: resolve against where the user was.
 const out = path.resolve(process.env.INIT_CWD ?? process.cwd(), target)
@@ -125,7 +145,10 @@ const commands = (text) =>
 
 fs.writeFileSync(path.join(out, ".template.json"), `${JSON.stringify(template, null, 2)}\n`)
 
-editJson(identity, (app) => Object.assign(app, { name: name.trim(), slug, description, repo, features }))
+editJson(identity, (app) => {
+  Object.assign(app, { name: name.trim(), slug, description, repo, features })
+  if (plugins.length) app.plugins = plugins
+})
 editJson("package.json", (pkg) => {
   Object.assign(pkg, { name: slug, description })
   delete pkg.scripts["create-app"]
