@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator, Sequence
@@ -31,13 +32,17 @@ log = logging.getLogger(__name__)
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.login_throttle = LoginThrottle()
-    app.state.jobs = JobManager()
+    host: PluginHost = app.state.plugin_host
+    app.state.jobs = JobManager(finished=host.job_finished)
     async with contextlib.AsyncExitStack() as stack:
         for feature in [*app.state.parts, *app.state.features]:
             if feature.lifespan:
                 await stack.enter_async_context(feature.lifespan(app))
+        # Running from the start: a plugin may offer a tool or listen for an event.
+        await asyncio.to_thread(host.start)
         yield
     await app.state.jobs.shutdown()
+    host.close()
 
 
 def create_app(

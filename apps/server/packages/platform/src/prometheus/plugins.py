@@ -327,6 +327,10 @@ def _record(data_dir: Path, manifest: PluginManifest, root: Path, source: dict) 
     )
 
 
+def names(data_dir: Path) -> list[str]:
+    return list(_records(data_dir))
+
+
 def record(data_dir: Path, name: str) -> dict | None:
     """What was approved of an installed plugin."""
     return _records(data_dir).get(name)

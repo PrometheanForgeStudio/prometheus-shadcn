@@ -1,10 +1,14 @@
 import json
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
-from conftest import add_user
+from conftest import ADMIN, add_user
 from fastapi.testclient import TestClient
+
+from prometheus.config import Settings
+from prometheus.main import create_app
 
 
 def git(repo: Path, *args: str) -> None:
@@ -266,3 +270,91 @@ def test_a_server_part_that_fails_says_why(
     assert add(admin, repo).status_code == 204  # installed, and the app carries on
     assert why in admin.get("/api/plugins").json()[0]["error"]
     assert admin.get("/api/plugins/bad/greet").status_code == 404
+
+
+TOOLS = """
+from prometheus.plugin_api import ServerPlugin
+
+
+def register(plugin: ServerPlugin) -> None:
+    @plugin.tool
+    def hello_word() -> str:
+        '''A word.'''
+        return "hi"
+
+    @plugin.tool(requires_approval=True)
+    def hello_forget() -> None:
+        '''Forget.'''
+
+    @plugin.on("user.*")
+    @plugin.on("job.*")
+    def noted(event) -> None:
+        with (plugin.data_dir / "events").open("a") as log:
+            log.write(f"{event.name} {event.target}\\n")
+
+    @plugin.on("*")
+    def broken(event) -> None:
+        raise RuntimeError("a listener that fails stops nothing")
+"""
+
+
+def tool_names(client: TestClient) -> set[str]:
+    return {tool.name for tool in client.app.state.tools}
+
+
+def heard(file: Path, line: str) -> bool:
+    for _ in range(200):
+        if file.exists() and line in file.read_text():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_a_plugin_gives_the_assistant_tools(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo, TOOLS)
+    before = tool_names(admin)
+    assert add(admin, repo).status_code == 204
+    assert tool_names(admin) - before == {"hello_word", "hello_forget"}
+    assert admin.delete("/api/plugins/hello").status_code == 204
+    assert tool_names(admin) == before
+
+
+def test_a_plugin_may_not_take_a_tool_name(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "bad"
+    code = "def register(p):\n    @p.tool\n    def list_users() -> str:\n        return ''"
+    publish_server(repo, code)
+    assert add(admin, repo).status_code == 204
+    assert "already a tool" in admin.get("/api/plugins").json()[0]["error"]
+
+
+def test_a_plugin_hears_what_happens(admin: TestClient, tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo, TOOLS)
+    add(admin, repo)
+    events = tmp_path / "data" / "plugin-data" / "hello" / "events"
+    add_user(admin, "alice")
+    assert heard(events, "user.create alice\n")
+
+    async def fails(_job) -> None:
+        raise RuntimeError("no")
+
+    async def run() -> None:
+        admin.app.state.jobs.start("Copy files", fails)
+
+    admin.portal.call(run)
+    assert heard(events, "job.failed Copy files\n")
+    assert "plugins.install" not in events.read_text()  # only what it asked for
+
+
+def test_server_parts_load_when_the_app_starts(tmp_path: Path) -> None:
+    repo = tmp_path / "hello"
+    publish_server(repo, TOOLS)
+    config = Settings(data_dir=tmp_path / "data")
+    with TestClient(create_app(config)) as client:
+        made = client.post("/api/auth/setup", json=ADMIN)
+        client.headers["X-CSRF-Token"] = made.json()["csrf_token"]
+        add(client, repo)
+    again = create_app(config)
+    with TestClient(again):
+        assert "hello_word" in {tool.name for tool in again.state.tools}
