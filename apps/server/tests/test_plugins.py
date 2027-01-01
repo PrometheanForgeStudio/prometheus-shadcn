@@ -627,7 +627,8 @@ def test_a_plugin_that_needs_another_is_pinned_by_its_own_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo: Path
 ) -> None:
     other = tmp_path / "other"
-    publish(other, "v1", requires=[{"name": "hello", "version": "1.0.0", "address": str(repo)}])
+    need = {"name": "hello", "version": "1.0.0", "address": str(repo), "ref": "v1"}
+    publish(other, "v1", requires=[need])
     first, second = (
         {"address": str(p), "ref": "v1", "hash": plugins.pin(tmp_path / "pin", str(p), "v1")}
         for p in (repo, other)
