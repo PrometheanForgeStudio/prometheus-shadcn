@@ -36,3 +36,16 @@ test("a point holds what plugins added, and loses it with the plugin", () => {
   list([])
   assert.deepEqual(at("menu"), [])
 })
+
+test("a plugin's strings are gathered by language", () => {
+  list([plugin("a")])
+  register("a", (p) => {
+    p.translations({ en: { Hello: "Hello" } })
+    p.translations({ de: { Hello: "Hallo" } })
+  })
+  assert.deepEqual(getState().registered.get("a").translations, {
+    en: { Hello: "Hello" },
+    de: { Hello: "Hallo" },
+  })
+  list([])
+})

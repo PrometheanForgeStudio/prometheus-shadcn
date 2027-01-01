@@ -109,6 +109,11 @@ register("hello", (plugin) => {
   a point nothing reads does nothing. In the app, `usePluginExtensions(point)` lists them with
   their plugin; draw a plugin's component inside `PluginContained`, and catch what its functions
   throw.
+- **Translations:** `plugin.translations({ en: {...}, de: {...} })` gives your strings by
+  language (a JSON file each, imported, works too). `useText()` is your `t`: `t("ask")`,
+  `t("greet", { name })`. A page or menu title that your strings have as a top-level key is
+  translated; any other is shown as written. What a language lacks falls back to `en`. The title
+  and description in `plugin.json` are not translated.
 - The server serves a file only while it is the one that was approved. A plugin loads after those
   it needs, and not at all without them.
 - Installing and removing take effect at once in that tab; other tabs on their next reload.
@@ -117,7 +122,7 @@ register("hello", (plugin) => {
 Without a build, a script can use the same things from `window.PluginSDK`
 ([`sdk.ts`](../packages/plugin-sdk/src/sdk.ts)).
 
-Not yet: a plugin's own translations, and types for editors outside the template.
+Not yet: types for editors outside the template.
 
 ## Server code
 

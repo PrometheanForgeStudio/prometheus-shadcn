@@ -16,6 +16,9 @@ import {
   type PluginMenuDef,
   type SlotName,
 } from "@workspace/plugin-sdk/registry"
+import { usePluginTitles } from "@workspace/plugin-sdk/text"
+
+export { usePluginTitles }
 
 const usePlugins = () =>
   React.useSyncExternalStore(subscribe, getState, () => EMPTY)
@@ -152,9 +155,11 @@ export function usePluginMenu(): (PluginMenuDef & {
   url: string
 })[] {
   const { registered } = usePlugins()
+  const title = usePluginTitles()
   return [...registered].flatMap(([plugin, { menu }]) =>
     menu.map((entry) => ({
       ...entry,
+      title: title(plugin, entry.title),
       plugin,
       url: pluginPageUrl(plugin, entry.page),
     }))
@@ -162,5 +167,7 @@ export function usePluginMenu(): (PluginMenuDef & {
 }
 
 export function usePluginPageTitle(plugin: string, page: string) {
-  return usePlugins().registered.get(plugin)?.pages.get(page)?.title
+  const title = usePluginTitles()
+  const found = usePlugins().registered.get(plugin)?.pages.get(page)?.title
+  return found === undefined ? undefined : title(plugin, found)
 }
