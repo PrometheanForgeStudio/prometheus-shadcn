@@ -130,11 +130,11 @@ def _pin_plugin(address: str, ref: str) -> int:
 
     with tempfile.TemporaryDirectory() as data_dir:
         try:
-            plan = plugins.inspect(Path(data_dir), address, ref)
+            digest = plugins.pin(Path(data_dir), address, ref)
         except plugins.PluginError as error:
             print(error, file=sys.stderr)
             return 1
-    print(json.dumps({"address": address, "ref": ref, "hash": plan.hash}))
+    print(json.dumps({"address": address, "ref": ref, "hash": digest}))
     return 0
 
 

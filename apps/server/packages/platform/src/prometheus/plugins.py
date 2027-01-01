@@ -430,6 +430,13 @@ def inspect(data_dir: Path, address: str, ref: str) -> PluginPlan:
         )
 
 
+def pin(data_dir: Path, address: str, ref: str) -> str:
+    """The hash `app.json` records: of the plugin's own files. What it needs is installed before
+    it and pinned by itself, so it is not part of this."""
+    inspect(data_dir, address, ref)
+    return _staged(folder(data_dir) / ".staging")[0].digest
+
+
 def _staged(staging: Path) -> list[_Staged]:
     """What `inspect` left, as it is on disk now."""
     out = []
@@ -675,6 +682,9 @@ def bundled(data_dir: Path, wanted: list[dict[str, str]]) -> list[str]:
             continue
         try:
             plan = inspect(data_dir, address, ref)
+            if plan.also:
+                needed = ", ".join(part.name for part in plan.also)
+                raise PluginError(f"It needs {needed}, which app.json must list before it")
             if plan.hash != entry["hash"]:
                 raise PluginError("Its files are not the ones the app was made with")
             newer = plan.installed_version and _numbers(plan.installed_version) > _numbers(

@@ -623,6 +623,25 @@ def test_what_the_app_ships_with_is_installed_once(
     assert plugins.installed(settings.data_dir) == []  # what someone removed stays removed
 
 
+def test_a_plugin_that_needs_another_is_pinned_by_its_own_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, repo: Path
+) -> None:
+    other = tmp_path / "other"
+    publish(other, "v1", requires=[{"name": "hello", "version": "1.0.0", "address": str(repo)}])
+    first, second = (
+        {"address": str(p), "ref": "v1", "hash": plugins.pin(tmp_path / "pin", str(p), "v1")}
+        for p in (repo, other)
+    )
+    monkeypatch.setattr("prometheus.main.APP", replace(APP, plugins=[second]))
+    settings = Settings(data_dir=tmp_path / "alone")
+    create_app(settings)
+    assert plugins.installed(settings.data_dir) == []  # what it needs is not pinned
+    monkeypatch.setattr("prometheus.main.APP", replace(APP, plugins=[first, second]))
+    settings = Settings(data_dir=tmp_path / "data")
+    create_app(settings)
+    assert [p.name for p in plugins.installed(settings.data_dir)] == ["hello", "other"]
+
+
 def test_a_plugin_being_written_is_run_from_its_folder(tmp_path: Path) -> None:
     folder = tmp_path / "part"
     publish_part(folder)
