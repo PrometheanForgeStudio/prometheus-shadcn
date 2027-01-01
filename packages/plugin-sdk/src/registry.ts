@@ -12,8 +12,10 @@ export type PluginPageDef = {
 }
 
 export type PluginMenuDef = {
-  /** The id of one of the plugin's pages. */
-  page: string
+  /** The id of one of the plugin's pages, or `path`. */
+  page?: string
+  /** An address the plugin draws, from its manifest's `web.replaces`. */
+  path?: string
   title: string
   icon?: ComponentType<{ className?: string }>
   adminOnly?: boolean
@@ -115,6 +117,14 @@ export const extensionsAt = (
       .map(({ item }) => ({ plugin, item }))
   )
 
+/** `/a` -> `/a/`: the way addresses are written in a manifest. */
+export const withSlash = (path: string) =>
+  path.endsWith("/") ? path : `${path}/`
+
+/** Whether a plugin draws this address. */
+export const isPluginPath = (path: string) =>
+  !!state.listed?.some((p) => p.replaces.includes(withSlash(path)))
+
 export function register(
   name: string,
   setup: (plugin: PluginRegistrar) => void
@@ -133,7 +143,11 @@ export function register(
     setup({
       name,
       page: (id, page) => made.pages.set(id, page),
-      menu: (entry) => made.menu.push(entry),
+      menu: (entry) => {
+        if (entry.path ? !listed.replaces.includes(entry.path) : !entry.page)
+          throw new Error(`${name}: a menu entry leads to a page or a replaced path`)
+        made.menu.push(entry)
+      },
       slot: (slot, component) => made.slots.push({ slot, component }),
       replace: (path, component) => {
         if (!listed.replaces.includes(path))
