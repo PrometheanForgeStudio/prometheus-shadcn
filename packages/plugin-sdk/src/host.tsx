@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next"
 import { Spinner } from "@workspace/ui/components/spinner"
 
 import { refreshPlugins } from "@workspace/plugin-sdk/loader"
+import { PluginName } from "@workspace/plugin-sdk/name"
 import {
   EMPTY,
   getState,
@@ -48,9 +49,11 @@ function Contained({
         </p>
       }
     >
-      <div data-plugin={plugin} className="contents">
-        {children}
-      </div>
+      <PluginName value={plugin}>
+        <div data-plugin={plugin} className="contents">
+          {children}
+        </div>
+      </PluginName>
     </Boundary>
   )
 }

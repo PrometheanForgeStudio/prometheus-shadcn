@@ -55,6 +55,8 @@ class PluginWeb(BaseModel):
 
     script: str = Field(max_length=200)
     """A path in the plugin, run in the app."""
+    style: str | None = Field(default=None, max_length=200)
+    """A stylesheet of it, already scoped to the plugin."""
     replaces: list[Annotated[str, Field(pattern=WEB_PATH, max_length=200)]] = []
     """The built-in pages it takes the place of, so that they don't flash first."""
 
@@ -188,8 +190,9 @@ def _manifest(root: Path) -> PluginManifest:
     if web := manifest.web:
         # The whole path is looked up among the approved files, so only a file in the
         # plugin can ever be served.
-        if not (root / web.script).is_file() or ".." in Path(web.script).parts:
-            raise PluginError(f"{MANIFEST}: web.script: {web.script} is not a file of it")
+        for key, path in (("script", web.script), ("style", web.style)):
+            if path is not None and (".." in Path(path).parts or not (root / path).is_file()):
+                raise PluginError(f"{MANIFEST}: web.{key}: {path} is not a file of it")
         if taken := KEPT_PAGES.intersection(web.replaces):
             raise PluginError(f"{MANIFEST}: web.replaces: {min(taken)} cannot be replaced")
     return manifest

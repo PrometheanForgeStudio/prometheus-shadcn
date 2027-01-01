@@ -5,9 +5,28 @@ import { SDK } from "@workspace/plugin-sdk/sdk"
 /** How long a page that a plugin replaces waits for it. */
 const PATIENCE_MS = 10_000
 
+const fileUrl = (plugin: PluginWeb, path: string) =>
+  `/api/plugins/${plugin.name}/files/${path}?v=${plugin.hash}`
+
+/** One stylesheet for each plugin that has one, and none for those that are gone. */
+function styles(plugins: PluginWeb[]) {
+  const wanted = new Map(
+    plugins.flatMap((p) => (p.style ? [[fileUrl(p, p.style), p.name]] : []))
+  )
+  for (const link of document.querySelectorAll("link[data-plugin-style]"))
+    if (!wanted.delete(link.getAttribute("href") ?? "")) link.remove()
+  for (const [href, name] of wanted) {
+    const link = document.createElement("link")
+    link.rel = "stylesheet"
+    link.href = href
+    link.dataset.pluginStyle = name
+    document.head.append(link)
+  }
+}
+
 function load(plugin: PluginWeb) {
   const script = document.createElement("script")
-  script.src = `/api/plugins/${plugin.name}/files/${plugin.script}?v=${plugin.hash}`
+  script.src = fileUrl(plugin, plugin.script)
   // In the order listed, so a plugin runs after those it needs.
   script.async = false
   script.dataset.plugin = plugin.name
@@ -30,5 +49,6 @@ export async function refreshPlugins(): Promise<void> {
   } catch {
     // The app starts without plugins rather than not at all.
   }
+  styles(found)
   list(found).forEach(load)
 }

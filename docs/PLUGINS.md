@@ -45,16 +45,31 @@ from and what was approved.
 
 ## Web code
 
-The script is one plain JavaScript file, built in advance. It runs in the app and builds with
-`window.PluginSDK`: the app's own `React`, `ReactDOM` and `jsxRuntime`, `components` (badge,
-button, card, dialog, input, label, spinner, switch, table, tabs, textarea), `toast`,
-`useLanguage()`, `fetch` (the app's API, as the signed-in person) and `register`. A plugin
-ships no React of its own. [`sdk.ts`](../packages/plugin-sdk/src/sdk.ts) is the list.
+A plugin ships one script and, if it likes, one stylesheet, built in advance. Write them as parts
+of the app are written and build them with the template (or an app made from it):
 
-```js
-const { React, components: ui, register } = window.PluginSDK
-const h = React.createElement
-const Hello = () => h(ui.Card, null, h(ui.CardContent, null, "Hello"))
+```
+my-plugin/
+  plugin.json       "web": { "script": "web/index.js", "style": "web/index.css" }
+  src/index.tsx
+  src/styles.css    optional
+```
+
+```bash
+pnpm build-plugin ../my-plugin   # writes web/index.js and web/index.css; commit them
+```
+
+[`examples/hello-plugin`](examples/hello-plugin) is a whole one.
+
+```tsx
+import { register } from "@workspace/plugin-sdk"
+import { Card, CardContent } from "@workspace/ui/components/card"
+
+const Hello = () => (
+  <Card>
+    <CardContent className="p-4">Hello</CardContent>
+  </Card>
+)
 
 register("hello", (plugin) => {
   plugin.page("main", { title: "Hello", component: Hello }) // /p/?plugin=hello&page=main
@@ -64,13 +79,26 @@ register("hello", (plugin) => {
 })
 ```
 
+- **Shared with the app**, not bundled: `react`, `react-dom`, `@workspace/plugin-sdk` and the
+  `@workspace/ui/components` for badge, button, card, dialog, input, label, spinner, switch,
+  table, tabs, textarea and toast. Other `@workspace` imports are refused. `lucide-react` icons
+  and your own dependencies are bundled.
+- `@workspace/plugin-sdk` also has `fetch` (the app's API, as the signed-in person),
+  `useLanguage()` and `usePluginName()`.
+- **Styles:** Tailwind classes work, with the app's colours, radius and fonts, in light and dark.
+  Every rule is scoped to the plugin, so `.hidden` or `body` in one cannot restyle the app.
+  Dialogs keep the plugin's styles; for a portal of your own, put
+  `data-plugin={usePluginName()}` on what it draws.
+- A class of yours also applies to app components you use, and can win over one of their
+  responsive classes (`flex` over `sm:hidden`).
 - `register` takes the manifest's `name`. If the function given to it throws, nothing of the
-  plugin is registered.
-- A component that throws takes only itself down.
+  plugin is registered. A component that throws takes only itself down.
 - The server serves a file only while it is the one that was approved. A plugin loads after those
   it needs, and not at all without them.
 - Installing and removing take effect at once in that tab; other tabs on their next reload.
 - An approved plugin's code can do whatever the signed-in person can.
 
-Not yet: a plugin's own CSS (only classes the app already has work), its own translations, and a
-build kit for JSX.
+Without a build, a script can use the same things from `window.PluginSDK`
+([`sdk.ts`](../packages/plugin-sdk/src/sdk.ts)).
+
+Not yet: a plugin's own translations, and types for editors outside the template.
