@@ -140,6 +140,12 @@ function regenerate(app, files) {
     ["pnpm", ["install", "--no-frozen-lockfile"], app],
     ["uv", ["lock"], path.join(app, "apps/server")],
     ["pnpm", ["gen:api"], app],
+    // The API types packages carry. An app from an older template may not have the script.
+    ...(JSON.parse(fs.readFileSync(path.join(app, "package.json"), "utf8")).scripts?.[
+      "gen:package-api"
+    ]
+      ? [["pnpm", ["gen:package-api"], app]]
+      : []),
   ]
   for (const [command, args, cwd] of steps) {
     console.log(`\n$ ${command} ${args.join(" ")}`)
