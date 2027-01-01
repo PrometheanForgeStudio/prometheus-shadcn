@@ -1513,6 +1513,7 @@ export interface components {
              */
             requires: components["schemas"]["PluginRequirement"][];
             web?: components["schemas"]["PluginWeb"] | null;
+            server?: components["schemas"]["PluginServer"] | null;
             /** Address */
             address: string;
             /** Ref */
@@ -1526,6 +1527,8 @@ export interface components {
              * @enum {string}
              */
             state: "approved" | "changed";
+            /** Error */
+            error?: string | null;
         };
         /** IntegrationIn */
         IntegrationIn: {
@@ -1775,6 +1778,7 @@ export interface components {
              */
             requires: components["schemas"]["PluginRequirement"][];
             web?: components["schemas"]["PluginWeb"] | null;
+            server?: components["schemas"]["PluginServer"] | null;
             /** Address */
             address: string;
             /** Ref */
@@ -1803,6 +1807,14 @@ export interface components {
              * @default
              */
             address: string;
+        };
+        /**
+         * PluginServer
+         * @description The manifest's `server`: what the app's process runs. See prometheus.plugin_host.
+         */
+        PluginServer: {
+            /** Package */
+            package: string;
         };
         /** PluginSource */
         PluginSource: {

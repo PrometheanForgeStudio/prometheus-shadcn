@@ -214,6 +214,8 @@
     "removeConfirm": "Remove",
     "installed": "{{name}} installed",
     "broken": "{{name}} couldn't show this.",
-    "noPage": "There is no such plugin page."
+    "noPage": "There is no such plugin page.",
+    "server": "Includes code that runs on the server.",
+    "serverFailed": "Its server part didn't start: {{error}}"
   }
 }

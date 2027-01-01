@@ -3717,6 +3717,16 @@
               }
             ]
           },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "address": {
             "type": "string",
             "title": "Address"
@@ -3740,6 +3750,17 @@
               "changed"
             ],
             "title": "State"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
           }
         },
         "type": "object",
@@ -4507,6 +4528,16 @@
               }
             ]
           },
+          "server": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PluginServer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "address": {
             "type": "string",
             "title": "Address"
@@ -4591,6 +4622,21 @@
           "version"
         ],
         "title": "PluginRequirement"
+      },
+      "PluginServer": {
+        "properties": {
+          "package": {
+            "type": "string",
+            "pattern": "^[a-z_][a-z0-9_]{0,63}$",
+            "title": "Package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package"
+        ],
+        "title": "PluginServer",
+        "description": "The manifest's `server`: what the app's process runs. See prometheus.plugin_host."
       },
       "PluginSource": {
         "properties": {

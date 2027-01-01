@@ -214,6 +214,8 @@
     "removeConfirm": "Odebrat",
     "installed": "{{name}} nainstalován",
     "broken": "{{name}} nemohl toto zobrazit.",
-    "noPage": "Taková stránka pluginu neexistuje."
+    "noPage": "Taková stránka pluginu neexistuje.",
+    "server": "Obsahuje kód, který běží na serveru.",
+    "serverFailed": "Jeho serverová část se nespustila: {{error}}"
   }
 }

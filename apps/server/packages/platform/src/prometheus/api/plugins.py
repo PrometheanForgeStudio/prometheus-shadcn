@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel, Field
 
 from prometheus import audit, plugins
@@ -45,9 +45,20 @@ def _try[T](change: Callable[[], T]) -> T:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
 
+def _restart(request: Request, name: str) -> None:
+    """Loads the server part at once, so that a fault in it shows now."""
+    host = request.app.state.plugin_host
+    host.drop(name)
+    host.get(name)
+
+
 @router.get("", operation_id="listPlugins")
-def list_plugins(_user: AdminUser, config: SettingsStore) -> list[plugins.InstalledPlugin]:
-    return plugins.installed(config.data_dir)
+def list_plugins(
+    request: Request, _user: AdminUser, config: SettingsStore
+) -> list[plugins.InstalledPlugin]:
+    host = request.app.state.plugin_host
+    found = plugins.installed(config.data_dir)
+    return [p.model_copy(update={"error": host.error(p.name)}) for p in found]
 
 
 @router.get("/web", operation_id="listPluginWeb")
@@ -84,10 +95,15 @@ def inspect_plugin(
 
 @router.post("", operation_id="installPlugin", status_code=status.HTTP_204_NO_CONTENT)
 def install_plugin(
-    body: PluginApproval, user: Person, db: DbSession, config: SettingsStore
+    body: PluginApproval,
+    request: Request,
+    user: Person,
+    db: DbSession,
+    config: SettingsStore,
 ) -> None:
     name = _try(lambda: plugins.install(config.data_dir, body.hash))
     audit.record(db, user.user.username, "plugins.install", name)
+    _restart(request, name)
 
 
 @router.post(
@@ -96,15 +112,24 @@ def install_plugin(
 def approve_plugin(
     name: PluginName,
     body: PluginApproval,
+    request: Request,
     user: Person,
     db: DbSession,
     config: SettingsStore,
 ) -> None:
     _try(lambda: plugins.approve(config.data_dir, name, body.hash))
     audit.record(db, user.user.username, "plugins.approve", name)
+    _restart(request, name)
 
 
 @router.delete("/{name}", operation_id="removePlugin", status_code=status.HTTP_204_NO_CONTENT)
-def remove_plugin(name: PluginName, user: Person, db: DbSession, config: SettingsStore) -> None:
+def remove_plugin(
+    name: PluginName,
+    request: Request,
+    user: Person,
+    db: DbSession,
+    config: SettingsStore,
+) -> None:
     _try(lambda: plugins.remove(config.data_dir, name))
+    request.app.state.plugin_host.drop(name)
     audit.record(db, user.user.username, "plugins.remove", name)

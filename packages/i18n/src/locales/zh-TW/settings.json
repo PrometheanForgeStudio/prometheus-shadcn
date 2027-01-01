@@ -210,6 +210,8 @@
     "removeConfirm": "移除",
     "installed": "已安裝 {{name}}",
     "broken": "{{name}} 無法顯示此內容。",
-    "noPage": "沒有這個外掛頁面。"
+    "noPage": "沒有這個外掛頁面。",
+    "server": "包含在伺服器上執行的程式碼。",
+    "serverFailed": "其伺服器部分未能啟動：{{error}}"
   }
 }

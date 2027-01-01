@@ -22,6 +22,7 @@ from prometheus.crypto import SecretBox
 from prometheus.db import create_database
 from prometheus.identity import APP
 from prometheus.jobs import JobManager
+from prometheus.plugin_host import PluginHost
 from prometheus.security_headers import JsonBodyLimitMiddleware, SecurityHeadersMiddleware
 
 log = logging.getLogger(__name__)
@@ -71,6 +72,9 @@ def create_app(
     app.include_router(audit.router, prefix="/api", dependencies=[require_user])
     app.include_router(jobs.router, prefix="/api", dependencies=[require_user])
     app.include_router(plugins.router, prefix="/api", dependencies=[require_user])
+    # After the app's routes there: the rest of /api/plugins/<name>/ is the plugin's.
+    app.state.plugin_host = PluginHost(app)
+    app.mount("/api/plugins", app.state.plugin_host)
     ids = APP.features if enabled is None else enabled
     loaded = features.load(ids)
     app.state.features = loaded
