@@ -680,6 +680,187 @@
         }
       }
     },
+    "/api/plugins": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "List Plugins",
+        "operationId": "listPlugins",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstalledPlugin"
+                  },
+                  "type": "array",
+                  "title": "Response Listplugins"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Install Plugin",
+        "operationId": "installPlugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginApproval"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/inspect": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Inspect Plugin",
+        "description": "Fetches a plugin to one side, to be read before it is approved.",
+        "operationId": "inspectPlugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/{name}/approve": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Approve Plugin",
+        "operationId": "approvePlugin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+              "title": "Name"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/{name}": {
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Remove Plugin",
+        "operationId": "removePlugin",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/ai": {
       "get": {
         "tags": [
@@ -3463,6 +3644,81 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "InstalledPlugin": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Description",
+            "default": ""
+          },
+          "sdk": {
+            "type": "integer",
+            "title": "Sdk",
+            "default": 1
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRequirement"
+            },
+            "type": "array",
+            "title": "Requires",
+            "default": []
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "changed"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "address",
+          "ref",
+          "commit",
+          "hash",
+          "state"
+        ],
+        "title": "InstalledPlugin"
+      },
       "IntegrationIn": {
         "properties": {
           "id": {
@@ -4153,6 +4409,164 @@
           "status"
         ],
         "title": "PlanStep"
+      },
+      "PluginApproval": {
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Hash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "hash"
+        ],
+        "title": "PluginApproval"
+      },
+      "PluginPlan": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Description",
+            "default": ""
+          },
+          "sdk": {
+            "type": "integer",
+            "title": "Sdk",
+            "default": 1
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRequirement"
+            },
+            "type": "array",
+            "title": "Requires",
+            "default": []
+          },
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "commit": {
+            "type": "string",
+            "title": "Commit"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/PluginRequirement"
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "address",
+          "ref",
+          "commit",
+          "hash",
+          "files",
+          "bytes",
+          "missing",
+          "installed_version"
+        ],
+        "title": "PluginPlan",
+        "description": "What installing would add, to be read before it is approved."
+      },
+      "PluginRequirement": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}$",
+            "title": "Version"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "version"
+        ],
+        "title": "PluginRequirement"
+      },
+      "PluginSource": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Address"
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "ref"
+        ],
+        "title": "PluginSource"
       },
       "ProviderField": {
         "properties": {
