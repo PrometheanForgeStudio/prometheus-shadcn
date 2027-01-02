@@ -195,6 +195,7 @@ def read_manifest(root: Path) -> PluginManifest:
                 raise PluginError(f"{MANIFEST}: web.{key}: {path} is not a file of it")
         if taken := KEPT_PAGES.intersection(web.replaces):
             raise PluginError(f"{MANIFEST}: web.replaces: {min(taken)} cannot be replaced")
+
     def absent(package: str) -> bool:
         return not (root / package_folder(root, package) / "__init__.py").is_file()
 
