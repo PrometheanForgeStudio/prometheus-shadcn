@@ -8,6 +8,7 @@ import { AuthProvider } from "@workspace/app-shell/auth-provider"
 import { CapabilitiesProvider } from "@workspace/app-shell/capabilities-provider"
 import { FeatureGate } from "@workspace/app-shell/feature-gate"
 import { OnboardingRedirect } from "@workspace/app-shell/onboarding/onboarding-redirect"
+import { SettingsLayout } from "@workspace/app-shell/screens/settings-layout"
 import { SiteHeader } from "@workspace/app-shell/site-header"
 import { useShell } from "@workspace/app-shell/shell"
 import "@workspace/app-shell/shared-modules"
@@ -15,6 +16,7 @@ import {
   PluginLoader,
   PluginSlot,
   Replaceable,
+  useReplaced,
 } from "@workspace/plugin-sdk/host"
 import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
 
@@ -23,6 +25,10 @@ import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { features } = useShell()
   const pathname = usePathname()
+  // A plugin's page takes the built-in one's place with its layout: give a settings page
+  // the Settings navigation again.
+  const settings = useReplaced(pathname) && pathname.startsWith("/settings/")
+  const page = <Replaceable path={pathname}>{children}</Replaceable>
   return (
     <AuthProvider>
       <AppearanceProvider>
@@ -44,9 +50,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   <Overlay key={i} />
                 ))}
                 <PluginLoader />
+                <PluginSlot name="overlay" />
                 <PluginSlot name="page.top" />
                 <FeatureGate>
-                  <Replaceable path={pathname}>{children}</Replaceable>
+                  {settings ? <SettingsLayout>{page}</SettingsLayout> : page}
                 </FeatureGate>
                 <PluginSlot name="page.bottom" />
               </div>
@@ -54,6 +61,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             {features.flatMap((f) => f.panels ?? []).map((Panel, i) => (
               <Panel key={i} />
             ))}
+            <PluginSlot name="panel" />
           </SidebarProvider>
         </CapabilitiesProvider>
       </AppearanceProvider>

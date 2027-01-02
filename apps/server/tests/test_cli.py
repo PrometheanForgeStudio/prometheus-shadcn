@@ -6,11 +6,13 @@ from pathlib import Path
 import pytest
 from sqlmodel import Session, select
 
-from prometheus import cli
+from prometheus import cli, plugin_api, plugins
+from prometheus.assistant import plugin_api as assistant_plugin_api
 from prometheus.auth import service
 from prometheus.config import Settings
 from prometheus.db.engine import create_database
 from prometheus.db.models import AuditEntry
+from prometheus.identity import APP
 
 
 def test_serve_options_reach_the_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,3 +102,16 @@ def test_reset_password_does_not_create_a_database(tmp_path: Path) -> None:
     empty = tmp_path / "nothing"
     assert cli.main(["reset-password", "ada", "--data-dir", str(empty)]) == 1
     assert not empty.exists()
+
+
+def test_openapi_takes_what_the_app_ships_with(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(plugins, "bundled", lambda data_dir, wanted: asked.append(wanted) or [])
+    cli.main(["openapi", "--output", str(tmp_path / "openapi.json")])
+    assert asked == [APP.plugins]
+
+
+def test_what_plugins_build_with_is_there():
+    for module in (plugin_api, assistant_plugin_api):
+        for name in module.__all__:
+            assert getattr(module, name) is not None

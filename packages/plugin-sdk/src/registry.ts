@@ -2,7 +2,16 @@
 import type { ComponentType } from "react"
 
 /** The places in the app's own pages a plugin can put a component. */
-export const SLOTS = ["page.top", "page.bottom", "header", "dashboard"] as const
+export const SLOTS = [
+  "page.top",
+  "page.bottom",
+  "header",
+  "dashboard",
+  /** Above every page: banners, drop targets. */
+  "overlay",
+  /** Docked at the right of the page. */
+  "panel",
+] as const
 export type SlotName = (typeof SLOTS)[number]
 
 export type PluginPageDef = {
@@ -20,7 +29,8 @@ export type PluginMenuDef = {
   icon?: ComponentType<{ className?: string }>
   adminOnly?: boolean
   /** With `path`: the sidebar group it joins, after the app's own entries there. One of the
-   * app's areas (`@workspace/app-shell/features`); otherwise it is listed under Plugins. */
+   * app's areas (`@workspace/app-shell/features`), or `settings` for the Settings pages;
+   * otherwise it is listed under Plugins. */
   area?: string
   /** With `area`: the address of the app's entry in that group to go before. Without it,
    * or when the group has no such entry, it goes after the app's own. */

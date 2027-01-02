@@ -25,7 +25,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from prometheus import sources
+from prometheus import identity, sources
 
 SDK = 1
 """The version of what a plugin is written against."""
@@ -225,6 +225,26 @@ def _save(data_dir: Path, name: str, record: dict) -> None:
     part = folder(data_dir) / f"{name}.tmp"
     part.write_text(json.dumps(record, indent=2), encoding="utf-8")
     part.replace(folder(data_dir) / f"{name}.json")
+
+
+def own() -> dict[str, tuple[Path, PluginManifest]]:
+    """The app's own plugins: folders of its repository, named in app.json as `{"folder": ...}`.
+    Each is part of the app's code, so it is used in place: nothing to fetch, copy or approve."""
+    repository = identity.APP_DIR.parents[3]  # apps/server/src/prometheus
+    out = {}
+    for entry in identity.APP.plugins:
+        if "folder" in entry:
+            root = (repository / entry["folder"]).resolve()
+            manifest = read_manifest(root)
+            out[manifest.name] = root, manifest
+    return out
+
+
+def _own_hash(root: Path, manifest: PluginManifest) -> str:
+    """Of what the browser loads, so that a changed build is fetched again."""
+    web = manifest.web
+    paths = [path for path in (web.script, web.style) if path] if web else []
+    return hashlib.sha256(b"".join((root / path).read_bytes() for path in paths)).hexdigest()
 
 
 def installed(data_dir: Path) -> list[InstalledPlugin]:
@@ -544,11 +564,23 @@ def web_entries(data_dir: Path) -> list[PluginWebEntry]:
                         hash=plugin.hash,
                     )
                 )
+    # The app's own last: they may build on the installed ones, and the app answers for that.
+    for name, (root, manifest) in own().items():
+        if manifest.web:
+            entry = manifest.web.model_dump()
+            hashed = _own_hash(root, manifest)
+            out.append(PluginWebEntry(**entry, name=name, title=manifest.title, hash=hashed))
     return out
 
 
 def read(data_dir: Path, name: str, path: str) -> bytes | None:
     """A file of a plugin, only if it is still the one that was approved."""
+    if name in (mine := own()):
+        root, manifest = mine[name]
+        web = manifest.web
+        if not web or path not in (web.script, web.style):
+            return None
+        return (root / path).read_bytes()
     record = _records(data_dir).get(name)
     wanted = record.get("files", {}).get(path) if record else None
     if wanted is None:
@@ -635,6 +667,8 @@ def bundled(data_dir: Path, wanted: list[dict[str, str]]) -> list[str]:
         done = {}
     failed = []
     for entry in wanted:
+        if "folder" in entry:
+            continue  # part of the app already: see `own`
         address, ref = entry["address"], entry["ref"]
         if done.get(address) == ref:
             continue

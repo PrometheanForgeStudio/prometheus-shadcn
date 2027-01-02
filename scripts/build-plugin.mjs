@@ -9,6 +9,10 @@
  * `@workspace/plugin-sdk`. `plugin-sdk/shared.json` lists what else the app shares. Every CSS
  * rule is scoped to the plugin.
  *
+ * A plugin shares modules of its own as `@<plugin>/<path in web/src>`: it imports them by that
+ * name itself, and a plugin that needs it names them in `web.shared`. Give such a plugin's
+ * folder with `--with`, so that the classes its components use are in the stylesheet too.
+ *
  * Commit what it writes: the app installs a plugin's files and builds nothing.
  */
 import fs from "node:fs"
@@ -108,7 +112,22 @@ export function scope(name) {
   }
 }
 
-async function styles(folder, name) {
+/** `@<name>/x`: the plugin's own modules, by the name others import them by. */
+function ownModules(folder, name) {
+  return {
+    name: "own-modules",
+    setup(build) {
+      build.onResolve({ filter: new RegExp(`^@${name}/`) }, (args) =>
+        build.resolve(`./${args.path.slice(name.length + 2)}`, {
+          kind: args.kind,
+          resolveDir: path.join(folder, "web/src"),
+        })
+      )
+    },
+  }
+}
+
+async function styles(folder, name, others) {
   const own = path.join(folder, "web/src/styles.css")
   const url = (file) => JSON.stringify(file.split(path.sep).join("/"))
   const input = [
@@ -118,7 +137,9 @@ async function styles(folder, name) {
     '@reference "tw-animate-css";',
     '@reference "shadcn/tailwind.css";',
     '@reference "./theme.css";',
-    `@source ${url(path.join(folder, "web/src"))};`,
+    ...[folder, ...others].map(
+      (one) => `@source ${url(path.join(one, "web/src"))};`
+    ),
     fs.existsSync(own) ? `@import ${url(own)};` : "",
   ].join("\n")
   const result = await postcss([
@@ -128,16 +149,27 @@ async function styles(folder, name) {
   return result.css
 }
 
-export async function buildPlugin(folder) {
+export async function buildPlugin(folder, others = []) {
   folder = path.resolve(folder)
   const manifest = path.join(folder, "plugin.json")
-  const { name, web } = JSON.parse(fs.readFileSync(manifest, "utf8"))
+  const { name, web, requires = [] } = JSON.parse(fs.readFileSync(manifest, "utf8"))
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(name ?? ""))
     throw new Error(`${manifest} needs a name`)
   const entry = ["tsx", "ts", "jsx", "js"]
     .map((ext) => path.join(folder, `web/src/index.${ext}`))
     .find((file) => fs.existsSync(file))
   if (!entry) throw new Error(`There is no web/src/index.tsx in ${folder}`)
+  others = others.map((one) => path.resolve(one))
+  const given = new Set(
+    others.map(
+      (one) => JSON.parse(fs.readFileSync(path.join(one, "plugin.json"), "utf8")).name
+    )
+  )
+  for (const module of web?.shared ?? []) {
+    const owner = /^@([^/]+)\//.exec(module)?.[1]
+    if (owner && requires.some((need) => need.name === owner) && !given.has(owner))
+      throw new Error(`${module} is ${owner}'s: give its folder with --with`)
+  }
   await esbuild.build({
     entryPoints: [entry],
     outfile: path.join(folder, "web/dist/index.js"),
@@ -148,19 +180,23 @@ export async function buildPlugin(folder) {
     define: { "process.env.NODE_ENV": '"production"' },
     // For the icons, when the plugin has not installed its own.
     nodePaths: [path.join(UI, "node_modules")],
-    plugins: [fromApp(web?.shared ?? [])],
+    plugins: [fromApp(web?.shared ?? []), ownModules(folder, name)],
     logLevel: "silent",
   })
-  fs.writeFileSync(path.join(folder, "web/dist/index.css"), await styles(folder, name))
+  fs.writeFileSync(path.join(folder, "web/dist/index.css"), await styles(folder, name, others))
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // `pnpm build-plugin` runs here: a folder is meant from where it was typed.
-  const [folder] = process.argv.slice(2)
+  const args = process.argv.slice(2)
+  const from = (given) => path.resolve(process.env.INIT_CWD ?? "", given)
+  const others = []
+  for (let at; (at = args.indexOf("--with")) >= 0; ) others.push(...args.splice(at, 2).slice(1))
+  const [folder] = args
   if (!folder) {
-    console.error("Usage: pnpm build-plugin <plugin folder>")
+    console.error("Usage: pnpm build-plugin <plugin folder> [--with <needed plugin>]...")
     process.exit(1)
   }
-  await buildPlugin(path.resolve(process.env.INIT_CWD ?? "", folder))
+  await buildPlugin(from(folder), others.map(from))
   console.log("Built web/dist/index.js and web/dist/index.css")
 }

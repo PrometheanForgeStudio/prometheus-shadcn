@@ -15,11 +15,39 @@ from pydantic_ai import Agent, FunctionToolset, RunContext
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.usage import RunUsage
 
-from prometheus import plugin_paths, plugins, restart
+from prometheus import features, identity, plugin_paths, plugins, restart
 from prometheus.config import Settings
 from prometheus.identity import APP
 from prometheus.main import create_app
 from prometheus.tooling import ToolContext
+
+
+@pytest.fixture(autouse=True)
+def no_own_plugins(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These are about the plugins they make, whatever folders the app keeps its own in."""
+    alone = replace(identity.APP, plugins=[], features=template_features())
+    monkeypatch.setattr(identity, "APP", alone)
+    monkeypatch.setattr("prometheus.main.APP", alone)
+
+
+def template_features() -> list[str]:
+    """The app's features that are the template's: one of the app's own may need a plugin."""
+    own = Path(__file__).resolve().parents[1] / "src"
+    return [
+        name
+        for name in APP.features
+        if not (own / "prometheus" / "features" / f"{name}.py").exists()
+    ]
+
+
+@pytest.fixture
+def app(tmp_path: Path):
+    enabled = [
+        name
+        for name in features.available()
+        if name in template_features() or name not in APP.features
+    ]
+    return create_app(Settings(data_dir=tmp_path / "data"), enabled=enabled)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -659,7 +687,11 @@ def test_a_plugin_being_written_is_run_from_its_folder(tmp_path: Path) -> None:
         assert signed_in(client).get("/api/part/word").json() == "edited"
 
 
-def test_another_process_can_import_what_a_part_of_the_app_brings(tmp_path: Path) -> None:
+def test_another_process_can_import_what_a_part_of_the_app_brings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An app made and never started, by an earlier test, leaves the plugins it ships here.
+    monkeypatch.delenv(plugin_paths.ENV, raising=False)
     folder = tmp_path / "part"
     publish_part(folder)
     data = tmp_path / "data"
@@ -708,3 +740,38 @@ def test_a_missing_shipped_plugin_is_named(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.setattr("prometheus.main.features.load", needs_it)
     with pytest.raises(RuntimeError, match="gone"):
         create_app(Settings(data_dir=tmp_path / "data"))
+
+
+def test_a_folder_of_the_app_is_loaded_in_place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    root = tmp_path / "repo" / "plugins" / "inside"
+    (root / "server" / "inside_server").mkdir(parents=True)
+    (root / "web" / "dist").mkdir(parents=True)
+    (root / "web" / "dist" / "index.js").write_text("// built")
+    (root / "server" / "inside_server" / "__init__.py").write_text(
+        "def register(plugin):\n"
+        "    @plugin.router.get('/hello')\n"
+        "    def hello():\n"
+        "        return 'hello'\n"
+    )
+    manifest = {"name": "inside", "title": "Inside", "version": "1.0.0"}
+    manifest["server"] = {"package": "inside_server", "startup": True}
+    manifest["web"] = {"script": "web/dist/index.js"}
+    (root / "plugin.json").write_text(json.dumps(manifest))
+    monkeypatch.setattr(identity, "APP_DIR", tmp_path / "repo" / "apps" / "server" / "src" / "x")
+    app_says = replace(identity.APP, plugins=[{"folder": "plugins/inside"}])
+    monkeypatch.setattr(identity, "APP", app_says)
+    monkeypatch.setattr(sys, "path", [*sys.path])
+
+    data = tmp_path / "data"
+    assert plugins.bundled(data, app_says.plugins) == []
+    assert plugins.installed(data) == []  # part of the app, not something installed
+    assert [entry.name for entry in plugins.web_entries(data)] == ["inside"]
+    assert plugins.read(data, "inside", "web/dist/index.js") == b"// built"
+    assert plugins.read(data, "inside", "plugin.json") is None
+    with pytest.raises(plugins.PluginError, match="not installed"):
+        plugins.remove(data, "inside")
+    with TestClient(create_app(Settings(data_dir=data, bundled_plugins=False))) as client:
+        res = client.post("/api/auth/setup", json=ADMIN)
+        assert res.status_code == 201, res.text
+        assert client.get("/api/plugins/inside/hello").json() == "hello"
+    sys.modules.pop("inside_server", None)

@@ -86,3 +86,26 @@ test("the app shares what the build kit thinks it does", () => {
   for (const name of names)
     assert.ok(app.includes(`from "${name}"`), `${name} is imported`)
 })
+
+test("a plugin shares modules of its own, and one that uses them names their plugin", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "plugins-"))
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    fs.writeFileSync(path.join(root, file), text)
+  }
+  write("one/plugin.json", JSON.stringify({ name: "one", web: {} }))
+  write("one/web/src/lib/say.ts", 'export const say = "said-by-one"')
+  write("one/web/src/index.ts", 'import { say } from "@one/lib/say"\nconsole.log(say)')
+  write(
+    "two/plugin.json",
+    JSON.stringify({ name: "two", requires: [{ name: "one" }], web: { shared: ["@one/lib/say"] } })
+  )
+  write("two/web/src/index.ts", 'import { say } from "@one/lib/say"\nconsole.log(say)')
+  await buildPlugin(path.join(root, "one"))
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8")
+  assert.match(read("one/web/dist/index.js"), /said-by-one/)
+  await assert.rejects(buildPlugin(path.join(root, "two")), /--with/)
+  await buildPlugin(path.join(root, "two"), [path.join(root, "one")])
+  assert.match(read("two/web/dist/index.js"), /PluginSDK\.require\("@one\/lib\/say"\)/)
+  assert.doesNotMatch(read("two/web/dist/index.js"), /said-by-one/)
+})
