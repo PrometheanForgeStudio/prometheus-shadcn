@@ -4,6 +4,8 @@ A plugin is a Git repository with a `plugin.json` at its root. An admin installs
 Settings → Plugins from its address and a **tag or commit** (a branch moves, so it is refused).
 A local repository's folder works as an address, for development.
 
+How a plugin repository is laid out and named: [`PLUGIN_STANDARD.md`](PLUGIN_STANDARD.md).
+
 So far a plugin can bring web code (pages, menu entries, slots and replaced pages) and server
 code (routes, assistant tools and events). What else a manifest says, such as `engine` in an app
 with the engine, is read by the app's own packages.
