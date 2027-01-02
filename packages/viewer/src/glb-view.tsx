@@ -11,6 +11,7 @@ import {
 import { useTranslation } from "react-i18next"
 import * as THREE from "three"
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
+import { TransformControls } from "three/examples/jsm/controls/TransformControls.js"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
 import {
   CommandIcon,
@@ -44,12 +45,22 @@ import {
 } from "@workspace/viewer/three-view"
 import { CommandPalette, type Action } from "@workspace/viewer/command-palette"
 import {
+  fileName,
+  moved,
+  replay,
+  restOf,
+  type ModelEdit,
+  type Rest,
+} from "@workspace/viewer/edits"
+import {
+  edited,
   outline,
   pathTo,
   shown,
   type OutlineNode,
 } from "@workspace/viewer/outline"
 import { Outliner } from "@workspace/viewer/outliner"
+import { EditTools, GIZMOS, type Gizmo } from "@workspace/viewer/outliner-edit"
 import "./viewer.css"
 
 const first = (value: number | readonly number[]) =>
@@ -233,7 +244,13 @@ type Choice = {
   selected?: string
   hidden: ReadonlySet<string>
   isolated?: string
+  edits?: ModelEdit[]
+  gizmo?: Gizmo
+  saving?: boolean
+  failed?: string
 }
+
+const UNEDITED: ModelEdit[] = []
 
 const NOTHING: ReadonlySet<string> = new Set()
 
@@ -251,7 +268,8 @@ const EMPTY = {
  * A GLB you can turn and zoom, on plain three.js (no React renderer). With `tools` it also offers
  * ways of shading, sizes, bones, set views, keys, a command palette, a tree of its objects to
  * select, hide and isolate, and a details panel. With
- * `compare` a second model shares the camera. Frees the GPU context on unmount.
+ * `onEdit` the tree can also move, rotate, scale, rename and delete; saving hands it the changes
+ * in order and shows the model as it was again. With `compare` a second model shares the camera. Frees the GPU context on unmount.
  */
 export function GlbView({
   src,
@@ -266,6 +284,7 @@ export function GlbView({
   actions,
   tools = false,
   compare,
+  onEdit,
 }: {
   src: string
   className?: string
@@ -287,6 +306,8 @@ export function GlbView({
   actions?: Action[]
   tools?: boolean
   compare?: Comparison
+  /** Saves a person's changes; rejects with why it could not. Not offered for animated models. */
+  onEdit?: (edits: ModelEdit[]) => Promise<void>
 }) {
   const { t } = useTranslation("viewer")
   const host = useRef<HTMLDivElement>(null)
@@ -316,6 +337,17 @@ export function GlbView({
   const drawn =
     outliner && nodes ? shown(nodes, choice.hidden, choice.isolated) : null
   const selected = outliner ? choice.selected : undefined
+  const animated = !!state?.clips.length
+  const editing = outliner && !!onEdit && !animated
+  const edits = editing ? (choice.edits ?? UNEDITED) : UNEDITED
+  const chosenNode =
+    selected && nodes ? pathTo(nodes, selected).at(-1) : undefined
+  const gizmo = editing && chosenNode?.editable ? choice.gizmo : undefined
+  const change = (edit: ModelEdit) =>
+    setChosen((was) => {
+      const now: Choice = was.src === src ? was : { src, hidden: NOTHING }
+      return { ...now, edits: [...(now.edits ?? []), edit], failed: undefined }
+    })
 
   // What the render loop reads: changing any of it never loads the model again.
   const live = useRef({
@@ -334,6 +366,9 @@ export function GlbView({
     outliner,
     drawn,
     selected,
+    edits,
+    gizmo,
+    change,
   })
   const api = useRef<{
     refresh: () => void
@@ -359,6 +394,9 @@ export function GlbView({
       outliner,
       drawn,
       selected,
+      edits,
+      gizmo,
+      change,
     }
     api.current?.refresh()
   }, [
@@ -377,6 +415,9 @@ export function GlbView({
     outliner,
     drawn,
     selected,
+    edits,
+    gizmo,
+    change,
   ])
 
   const other = compare?.src
@@ -410,6 +451,33 @@ export function GlbView({
     const inside = red.clone()
     inside.depthTest = false
     inside.opacity = 0.8
+
+    // Handles to move, rotate or scale the selected object.
+    const handles = new TransformControls(camera, renderer.domElement)
+    handles.visible = false
+    handles.enabled = false
+    let rest: Rest | undefined
+    let firstNodes: OutlineNode[] = []
+    let replayed: ModelEdit[] = UNEDITED
+    let before: THREE.Matrix4 | undefined
+    const object = (id: string | undefined) =>
+      id ? models[0]?.root.getObjectByProperty("uuid", id) : undefined
+    const onHandle = (e: { value: unknown }) => {
+      controls.enabled = !e.value
+      const held = handles.object
+      if (!held) return
+      if (e.value) {
+        held.updateWorldMatrix(true, false)
+        before = held.matrixWorld.clone()
+        return
+      }
+      const matrix = before && moved(held, before)
+      // The name it has now, which an earlier rename may have changed.
+      const name = calledNow.get(held.uuid) ?? fileName(held)
+      if (matrix) live.current.change({ op: "transform", object: name, matrix })
+    }
+    let calledNow: ReadonlyMap<string, string> = new Map()
+    handles.addEventListener("dragging-changed", onHandle)
 
     // The box round what is selected in the tree.
     const around = new THREE.Box3Helper(new THREE.Box3(), 0x38bdf8)
@@ -528,6 +596,8 @@ export function GlbView({
     const copy = () => {
       const boxed = around.visible
       around.visible = false
+      const held = handles.visible
+      handles.visible = false
       paint()
       const from = renderer.domElement
       const out = document.createElement("canvas")
@@ -538,6 +608,7 @@ export function GlbView({
       g.fillRect(0, 0, out.width, out.height)
       g.drawImage(from, 0, 0, out.width, out.height)
       around.visible = boxed
+      handles.visible = held
       return out.toDataURL("image/png")
     }
     const shoot = (at: THREE.Vector3, model: Loaded) => {
@@ -581,6 +652,20 @@ export function GlbView({
         if ((o as THREE.Mesh).isMesh || (o as THREE.Light).isLight)
           o.layers.set(!now.drawn || now.drawn.has(o.uuid) ? 0 : 1)
       })
+      const model = models[0]
+      if (model && rest && now.edits !== replayed) {
+        replayed = now.edits
+        const { names, deleted } = replay(model.root, rest, now.edits)
+        calledNow = names
+        const nodes = edited(firstNodes, outline(model.root), names, deleted)
+        setLoaded((was) => was && { ...was, nodes })
+      }
+      const held = now.gizmo ? object(now.selected) : undefined
+      if (held) {
+        if (handles.object !== held) handles.attach(held)
+        handles.setMode(now.gizmo!)
+      } else if (handles.object) handles.detach()
+      handles.visible = handles.enabled = !!held
       outlineSelected()
       dots.clear()
       for (const mark of now.marks ?? []) {
@@ -593,7 +678,8 @@ export function GlbView({
 
     let down: [number, number] | null = null
     const onDown = (e: PointerEvent) => {
-      down = [e.clientX, e.clientY]
+      // A press on a handle is not a pick.
+      down = handles.enabled && handles.axis ? null : [e.clientX, e.clientY]
     }
     const onUp = (e: PointerEvent) => {
       const from = down
@@ -655,9 +741,11 @@ export function GlbView({
         models.push(...found)
         const first = found[0]!
         const second = found[1]
-        first.scene.add(dots, around)
+        first.scene.add(dots, around, handles)
+        rest = restOf(first.root)
         // Before any clip plays or shading swaps the materials.
         const nodes = outline(first.root)
+        firstNodes = nodes
         // Before any clip plays, so the joints are read at rest.
         live.current.onBones?.(bonesOf(first.root))
         frame(camera, controls.target, first.box, "angle")
@@ -715,6 +803,7 @@ export function GlbView({
       red.dispose()
       inside.dispose()
       around.dispose()
+      handles.dispose()
       environment.dispose()
       pmrem.dispose()
       renderer.dispose()
@@ -819,6 +908,35 @@ export function GlbView({
     choose({ isolated: choice.isolated === id ? undefined : id, selected: id })
   const showAll = () => choose({ hidden: NOTHING, isolated: undefined })
 
+  const remove = () => {
+    if (!editing || !chosenNode?.editable || choice.saving) return
+    choose({
+      edits: [...edits, { op: "delete", object: chosenNode.name }],
+      selected: undefined,
+      failed: undefined,
+    })
+  }
+  const undo = () => choose({ edits: edits.slice(0, -1), failed: undefined })
+  const save = async () => {
+    if (!onEdit || !edits.length) return
+    const saved = { src, hidden: choice.hidden }
+    choose({ saving: true, failed: undefined })
+    try {
+      await onEdit(edits)
+      setChosen(saved)
+    } catch (e) {
+      choose({
+        saving: false,
+        failed: e instanceof Error ? e.message : String(e),
+      })
+    }
+  }
+  const taken = (name: string) => {
+    const uses = (list: OutlineNode[]): boolean =>
+      list.some((n) => n.name === name || uses(n.children))
+    return !!nodes && uses(nodes)
+  }
+
   const commands: Action[] = [
     ...KEY_VIEWS.map((v, i) => ({
       key: String(i + 1),
@@ -876,6 +994,18 @@ export function GlbView({
             },
           },
           { label: t("outliner.showAll"), run: showAll },
+        ]
+      : []),
+    ...(editing
+      ? [
+          ...GIZMOS.map(([mode, key]) => ({
+            key,
+            label: t(`edit.${mode}`),
+            run: () =>
+              choose({ gizmo: choice.gizmo === mode ? undefined : mode }),
+          })),
+          { key: "Delete", label: t("edit.delete"), run: remove },
+          { label: t("edit.undo"), run: undo },
         ]
       : []),
     ...(clips.length
@@ -1059,183 +1189,208 @@ export function GlbView({
           ) : null}
         </div>
       )}
-      <div
-        className={cn(
-          "grid min-w-0 gap-2",
-          outliner && "md:grid-cols-[minmax(0,1fr)_18rem]",
-          presenting && "min-h-0"
-        )}
-      >
+      <div className={cn("@container min-w-0", presenting && "min-h-0")}>
         <div
-          ref={host}
           className={cn(
-            "relative overflow-hidden rounded-lg",
-            background === "checker" && "checker",
-            className,
-            presenting && "aspect-auto h-full min-h-0"
+            "grid min-w-0 gap-2",
+            outliner && "@2xl:grid-cols-[minmax(0,1fr)_16rem]",
+            presenting && "h-full min-h-0"
           )}
-          style={{ backgroundColor: BACKGROUNDS[background] }}
         >
-          {pins?.length ? (
-            <div
-              ref={overlay}
-              className="pointer-events-none absolute inset-0 overflow-hidden"
-            >
-              {pins.map((pin) => (
-                <button
-                  key={pin.id}
-                  type="button"
-                  data-pin={pin.id}
-                  aria-label={t("note", { number: pin.label })}
-                  onClick={() => onPin?.(pin.id)}
-                  className={cn(
-                    "pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[10px] font-bold text-white shadow",
-                    TONES[pin.tone]
-                  )}
-                >
-                  {pin.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {compare && (
-            <>
-              <span className="absolute top-2 left-2 rounded-md border bg-background px-2 py-0.5 text-xs">
-                {compare.labels[1]}
-              </span>
-              <span className="absolute top-2 right-2 rounded-md border bg-background px-2 py-0.5 text-xs">
-                {compare.labels[0]}
-              </span>
-            </>
-          )}
-          {compare?.mode === "slider" && (
-            <>
-              <span
-                className="pointer-events-none absolute inset-y-0 w-px bg-primary"
-                style={{ left: `${split}%` }}
-              />
-              <Slider
-                min={0}
-                max={100}
-                value={[split]}
-                onValueChange={(value) => setSplit(first(value))}
-                aria-label={t("divider")}
-                className="absolute inset-x-0 bottom-10"
-              />
-            </>
-          )}
-          {state && !state.error && tools && (
-            <p className="pointer-events-none absolute right-2 bottom-2 rounded-md border bg-background/80 px-2 py-0.5 text-right font-mono text-xs">
-              {t("triangles", {
-                count: state.triangles,
-                number: state.triangles.toLocaleString(),
-              })}{" "}
-              · {state.size.map(metres).join(" × ")}
-              {before && compare ? (
-                <span className="block text-muted-foreground">
-                  {t("since", {
-                    version: compare.labels[1],
-                    triangles: signed(state.triangles - before.triangles),
-                    height: signed(state.size[1] - before.size[1], 3),
-                  })}
-                </span>
-              ) : null}
-            </p>
-          )}
-          {help && (
-            <div className="absolute top-2 right-2 z-20 max-h-[90%] overflow-auto rounded-md border bg-background/95 p-3 text-xs">
-              <p className="mb-1 font-medium">{t("keys")}</p>
-              {commands
-                .filter((c) => c.key)
-                .map((c) => (
-                  <p key={c.label} className="flex justify-between gap-4">
-                    <span>{c.label}</span>
-                    <kbd className="font-mono">
-                      {c.key === " " ? t("space") : c.key}
-                    </kbd>
-                  </p>
-                ))}
-              <p className="flex justify-between gap-4">
-                <span>{t("commands")}</span>
-                <kbd className="font-mono">Ctrl/⌘ K</kbd>
-              </p>
-            </div>
-          )}
-          {clips.length > 0 && (
-            <div className="absolute bottom-2 left-2 z-10 flex max-w-[70%] flex-wrap items-center gap-1 rounded-md bg-background/80 p-1">
-              <Button
-                size="icon-xs"
-                variant="outline"
-                aria-label={playing ? t("pause") : t("play")}
-                onClick={() => setPlaying(!playing)}
+          <div
+            ref={host}
+            className={cn(
+              "relative overflow-hidden rounded-lg",
+              background === "checker" && "checker",
+              className,
+              presenting && "aspect-auto h-full min-h-0"
+            )}
+            style={{ backgroundColor: BACKGROUNDS[background] }}
+          >
+            {pins?.length ? (
+              <div
+                ref={overlay}
+                className="pointer-events-none absolute inset-0 overflow-hidden"
               >
-                {playing ? <PauseIcon /> : <PlayIcon />}
-              </Button>
-              {clips.length > 1 && (
+                {pins.map((pin) => (
+                  <button
+                    key={pin.id}
+                    type="button"
+                    data-pin={pin.id}
+                    aria-label={t("note", { number: pin.label })}
+                    onClick={() => onPin?.(pin.id)}
+                    className={cn(
+                      "pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[10px] font-bold text-white shadow",
+                      TONES[pin.tone]
+                    )}
+                  >
+                    {pin.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {compare && (
+              <>
+                <span className="absolute top-2 left-2 rounded-md border bg-background px-2 py-0.5 text-xs">
+                  {compare.labels[1]}
+                </span>
+                <span className="absolute top-2 right-2 rounded-md border bg-background px-2 py-0.5 text-xs">
+                  {compare.labels[0]}
+                </span>
+              </>
+            )}
+            {compare?.mode === "slider" && (
+              <>
+                <span
+                  className="pointer-events-none absolute inset-y-0 w-px bg-primary"
+                  style={{ left: `${split}%` }}
+                />
+                <Slider
+                  min={0}
+                  max={100}
+                  value={[split]}
+                  onValueChange={(value) => setSplit(first(value))}
+                  aria-label={t("divider")}
+                  className="absolute inset-x-0 bottom-10"
+                />
+              </>
+            )}
+            {state && !state.error && tools && (
+              <p className="pointer-events-none absolute right-2 bottom-2 rounded-md border bg-background/80 px-2 py-0.5 text-right font-mono text-xs">
+                {t("triangles", {
+                  count: state.triangles,
+                  number: state.triangles.toLocaleString(),
+                })}{" "}
+                · {state.size.map(metres).join(" × ")}
+                {before && compare ? (
+                  <span className="block text-muted-foreground">
+                    {t("since", {
+                      version: compare.labels[1],
+                      triangles: signed(state.triangles - before.triangles),
+                      height: signed(state.size[1] - before.size[1], 3),
+                    })}
+                  </span>
+                ) : null}
+              </p>
+            )}
+            {help && (
+              <div className="absolute top-2 right-2 z-20 max-h-[90%] overflow-auto rounded-md border bg-background/95 p-3 text-xs">
+                <p className="mb-1 font-medium">{t("keys")}</p>
+                {commands
+                  .filter((c) => c.key)
+                  .map((c) => (
+                    <p key={c.label} className="flex justify-between gap-4">
+                      <span>{c.label}</span>
+                      <kbd className="font-mono">
+                        {c.key === " " ? t("space") : c.key}
+                      </kbd>
+                    </p>
+                  ))}
+                <p className="flex justify-between gap-4">
+                  <span>{t("commands")}</span>
+                  <kbd className="font-mono">Ctrl/⌘ K</kbd>
+                </p>
+              </div>
+            )}
+            {clips.length > 0 && (
+              <div className="absolute bottom-2 left-2 z-10 flex max-w-[70%] flex-wrap items-center gap-1 rounded-md bg-background/80 p-1">
+                <Button
+                  size="icon-xs"
+                  variant="outline"
+                  aria-label={playing ? t("pause") : t("play")}
+                  onClick={() => setPlaying(!playing)}
+                >
+                  {playing ? <PauseIcon /> : <PlayIcon />}
+                </Button>
+                {clips.length > 1 && (
+                  <NativeSelect
+                    size="sm"
+                    aria-label={t("animation")}
+                    value={clip}
+                    onChange={(e) => setClip(Number(e.target.value))}
+                    className="text-xs"
+                  >
+                    {clips.map((c, i) => (
+                      <NativeSelectOption key={i} value={i}>
+                        {c.name}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+                <Scrubber
+                  ref={scrubber}
+                  max={clips[clip]?.seconds ?? clips[0]!.seconds}
+                  onSeek={(seconds) => {
+                    setPlaying(false)
+                    api.current?.seek(seconds)
+                  }}
+                />
+                <span ref={readout} className="w-12 font-mono text-xs" />
                 <NativeSelect
                   size="sm"
-                  aria-label={t("animation")}
-                  value={clip}
-                  onChange={(e) => setClip(Number(e.target.value))}
+                  aria-label={t("speed")}
+                  value={speed}
+                  onChange={(e) => setSpeed(Number(e.target.value))}
                   className="text-xs"
                 >
-                  {clips.map((c, i) => (
-                    <NativeSelectOption key={i} value={i}>
-                      {c.name}
+                  {SPEEDS.map((v) => (
+                    <NativeSelectOption key={v} value={v}>
+                      {v}×
                     </NativeSelectOption>
                   ))}
                 </NativeSelect>
-              )}
-              <Scrubber
-                ref={scrubber}
-                max={clips[clip]?.seconds ?? clips[0]!.seconds}
-                onSeek={(seconds) => {
-                  setPlaying(false)
-                  api.current?.seek(seconds)
-                }}
-              />
-              <span ref={readout} className="w-12 font-mono text-xs" />
-              <NativeSelect
-                size="sm"
-                aria-label={t("speed")}
-                value={speed}
-                onChange={(e) => setSpeed(Number(e.target.value))}
-                className="text-xs"
-              >
-                {SPEEDS.map((v) => (
-                  <NativeSelectOption key={v} value={v}>
-                    {v}×
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-          )}
-          {!state && (
-            <div className="absolute inset-0 animate-pulse bg-muted/40" />
-          )}
-          {state?.error && (
-            <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
-              {t("loadFailed", { error: state.error })}
-            </p>
-          )}
-        </div>
-        {outliner && nodes ? (
-          <div className="relative h-96 md:h-auto">
-            <div className="absolute inset-0">
-              <Outliner
-                key={src}
-                nodes={nodes}
-                selected={selected}
-                hidden={choice.hidden}
-                isolated={choice.isolated}
-                onSelect={(id) => choose({ selected: id })}
-                onHide={hide}
-                onIsolate={isolate}
-                onShowAll={showAll}
-              />
-            </div>
+              </div>
+            )}
+            {!state && (
+              <div className="absolute inset-0 animate-pulse bg-muted/40" />
+            )}
+            {state?.error && (
+              <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
+                {t("loadFailed", { error: state.error })}
+              </p>
+            )}
           </div>
-        ) : null}
+          {outliner && nodes ? (
+            <div className="relative h-[28rem] @2xl:h-auto">
+              <div className="absolute inset-0">
+                <Outliner
+                  key={src}
+                  nodes={nodes}
+                  selected={selected}
+                  hidden={choice.hidden}
+                  isolated={choice.isolated}
+                  onSelect={(id) => choose({ selected: id })}
+                  onHide={hide}
+                  onIsolate={isolate}
+                  onShowAll={showAll}
+                  tools={
+                    onEdit ? (
+                      <EditTools
+                        node={chosenNode}
+                        animated={animated}
+                        gizmo={choice.gizmo}
+                        changes={edits.length}
+                        saving={!!choice.saving}
+                        failed={choice.failed}
+                        taken={taken}
+                        onGizmo={(next) => choose({ gizmo: next })}
+                        onRename={(to) =>
+                          change({ op: "rename", object: chosenNode!.name, to })
+                        }
+                        onDelete={remove}
+                        onUndo={undo}
+                        onDiscard={() =>
+                          choose({ edits: undefined, failed: undefined })
+                        }
+                        onSave={() => void save()}
+                      />
+                    ) : null
+                  }
+                />
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
       {tools && !presenting && state?.details ? (
         <ModelDetails details={state.details} />

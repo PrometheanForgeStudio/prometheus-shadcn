@@ -2,6 +2,8 @@
 
 import * as THREE from "three"
 
+import { fileName } from "@workspace/viewer/edits"
+
 export type NodeType = "group" | "mesh" | "bone" | "light" | "camera"
 export type Triple = [number, number, number]
 
@@ -20,6 +22,8 @@ export type OutlineNode = {
   triangles: number
   vertices: number
   materials: string[]
+  /** Can be moved, renamed and deleted: a named object of the file, with no bones in it. */
+  editable: boolean
 }
 
 function typeOf(o: THREE.Object3D): NodeType {
@@ -35,6 +39,15 @@ const triple = (v: THREE.Vector3): Triple => [v.x, v.y, v.z]
 /** The objects under `root`. Read it before the model's materials are swapped or it is posed. */
 export function outline(root: THREE.Object3D): OutlineNode[] {
   root.updateMatrixWorld(true)
+  const uses = new Map<string, number>()
+  root.traverse((o) => {
+    const name = fileName(o)
+    if (name) uses.set(name, (uses.get(name) ?? 0) + 1)
+  })
+  const boned = (o: THREE.Object3D): boolean =>
+    !!(o as THREE.Bone).isBone ||
+    !!(o as THREE.SkinnedMesh).isSkinnedMesh ||
+    o.children.some(boned)
   const read = (o: THREE.Object3D): [OutlineNode, THREE.Box3] => {
     const type = typeOf(o)
     const box = new THREE.Box3()
@@ -81,11 +94,41 @@ export function outline(root: THREE.Object3D): OutlineNode[] {
         triangles,
         vertices,
         materials: [...new Set(materials)],
+        editable:
+          uses.get(fileName(o)) === 1 && fileName(o).length <= 63 && !boned(o),
       },
       box,
     ]
   }
   return root.children.map((child) => read(child)[0])
+}
+
+/** The tree after edits: as read again, with new names, without what was deleted. Materials are
+ * from the first reading, since a way of shading swaps them. */
+export function edited(
+  first: OutlineNode[],
+  now: OutlineNode[],
+  names: ReadonlyMap<string, string>,
+  deleted: ReadonlySet<string>
+): OutlineNode[] {
+  const materials = new Map<string, string[]>()
+  const learn = (list: OutlineNode[]) => {
+    for (const node of list) {
+      materials.set(node.id, node.materials)
+      learn(node.children)
+    }
+  }
+  learn(first)
+  const walk = (list: OutlineNode[]): OutlineNode[] =>
+    list
+      .filter((node) => !deleted.has(node.id))
+      .map((node) => ({
+        ...node,
+        name: names.get(node.id) ?? node.name,
+        materials: materials.get(node.id) ?? node.materials,
+        children: walk(node.children),
+      }))
+  return walk(now)
 }
 
 /** The way down to a node, itself last; empty when there is no such node. */
