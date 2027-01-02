@@ -4,22 +4,7 @@ A plugin is a Git repository with a `plugin.json` at its root. An admin installs
 Settings → Plugins from its address and a **tag or commit** (a branch moves, so it is refused).
 A local repository's folder works as an address, for development.
 
-## A plugin in a folder
-
-One repository can hold several plugins, each in its own folder with its own `plugin.json`. Name
-the folder after a `#`:
-
-```
-https://github.com/owner/repo#plugins/script
-```
-
-Only that folder's files are downloaded, shown, approved and installed, so a plugin has to carry
-everything it needs. The other files' contents stay on the server, where it can leave them out
-(GitHub can; otherwise all is fetched and the folder kept). The address works wherever one is
-given: Settings → Plugins, `requires`, `app.json` and `pin-plugin`.
-
-A tag belongs to the repository, so one tag covers all its plugins. Where a plugin's version is
-not the tag's, give `ref` in `requires`: the default is the tag `v<version>`.
+How a plugin repository is laid out and named: [`PLUGIN_STANDARD.md`](PLUGIN_STANDARD.md).
 
 So far a plugin can bring web code (pages, menu entries, slots and replaced pages) and server
 code (routes, assistant tools and events). What else a manifest says, such as `engine` in an app
@@ -37,8 +22,8 @@ with the engine, is read by the app's own packages.
   "requires": [
     { "name": "muse", "version": "1.2.0", "address": "https://github.com/owner/muse" }
   ],
-  "web": { "script": "web/index.js", "replaces": ["/settings/users/"] },
-  "server": { "package": "server" },
+  "web": { "script": "web/dist/index.js", "replaces": ["/settings/users/"] },
+  "server": { "package": "hello_server" },
   "python": { "requirements": ["humanize==4.9.0"] },
   "licence": "MIT"
 }
@@ -58,7 +43,7 @@ with the engine, is read by the app's own packages.
 - `web.replaces`: the addresses it draws, each ending in `/`: built-in pages it takes the place
   of, and new ones. The plugins page and the plugin page route cannot be taken.
 - `web.shared`: modules its script imports from an app or from another plugin (see below).
-- `server.package`: a folder of the plugin holding a Python package (see below).
+- `server.package`: a Python package in the plugin's `server/` folder (see below).
 - `server.startup`, `server.imports`: for a plugin that is a part of the app (see below).
 - Other keys are allowed: each reader takes its own sections.
 
@@ -79,13 +64,13 @@ of the app are written and build them with the template (or an app made from it)
 
 ```
 my-plugin/
-  plugin.json       "web": { "script": "web/index.js", "style": "web/index.css" }
-  src/index.tsx
-  src/styles.css    optional
+  plugin.json       "web": { "script": "web/dist/index.js", "style": "web/dist/index.css" }
+  web/src/index.tsx
+  web/src/styles.css    optional
 ```
 
 ```bash
-pnpm build-plugin ../my-plugin   # writes web/index.js and web/index.css; commit them
+pnpm build-plugin ../my-plugin   # writes web/dist/; commit it
 ```
 
 [`examples/hello-plugin`](examples/hello-plugin) is a whole one.
@@ -154,7 +139,8 @@ Not yet: types for editors outside the template.
 
 ## Server code
 
-`server.package` names a folder with an `__init__.py` that has `register(plugin)`:
+`server.package` names a folder of the plugin's `server/` with an `__init__.py` that has
+`register(plugin)`:
 
 ```python
 from prometheus.plugin_api import AdminUser, ServerPlugin
@@ -235,7 +221,7 @@ commands, websockets, routes without a sign-in, and database tables.
 
 ## A part of the app
 
-With `"server": { "package": "notes", "startup": true }` the plugin is loaded as the app starts
+With `"server": { "package": "notes_server", "startup": true }` the plugin is loaded as the app starts
 and may be a whole feature of it, like one in `prometheus.features`:
 
 ```python
@@ -249,7 +235,7 @@ Its routes keep their own addresses under `/api`, beside the app's, which they c
 Installing, updating or removing it takes a restart of the app. The plugins page says so and,
 where the app was started with `serve`, has a button for it.
 
-`server.imports` lists more folders of the plugin that are Python packages. They and `package`
+`server.imports` lists more folders of `server/` that are Python packages. They and `package`
 are then imported by their own names (`import notes_engine`), from the approved files alone. A
 name Python already has is refused. A process the plugin starts itself does not check files:
 give it `plugin.root` for its path.
