@@ -18,6 +18,6 @@ This is a Prometheus-shadcn Next.js app (apps/web) with a Python server (apps/se
 
 - Before writing or changing a plugin, or the plugin loader, read `docs/PLUGINS.md` and
   `docs/PLUGIN_STANDARD.md`.
-- The standard's layout is not loadable yet. Do not move a plugin's folders to it until the loader
-  and `build-plugin` support it.
+- `prometheus check-plugin <folder>` holds a plugin to the standard. The loader also accepts the
+  older layout, with packages at the root: keep that working, as apps pin released plugins.
 - A change to what the loader accepts updates both documents in the same pull request.

@@ -3,9 +3,9 @@
 How a plugin repository is laid out and named. [`PLUGINS.md`](PLUGINS.md) says what the app reads
 and does; this says how every plugin is written, so that one looks like the next.
 
-> **Status:** agreed, not yet loadable. The app still finds Python packages only at a plugin's root,
-> and `build-plugin` still reads `src/` and writes `web/`. Until both are changed, existing plugins
-> keep their layout and new ones follow [`PLUGINS.md`](PLUGINS.md). See [Moving to it](#moving-to-it).
+`prometheus check-plugin <folder> --with <a plugin it needs>` checks the layout and loads the
+plugin into an app of its own. The app still loads packages at a plugin's root, as plugins made
+before this standard have them.
 
 ## Layout
 
@@ -54,6 +54,7 @@ The top level mirrors an app's `apps/server` and `apps/web`.
 - Source in `web/src/`, built by `pnpm build-plugin <folder>` into `web/dist/`.
 - `web/dist/` is committed: the app installs files and builds nothing. Never edit it by hand, and
   rebuild it in the same change as its source.
+- A `.gitignore` that leaves out `dist/` lets `web/dist/` back in with `!web/dist/`.
 
 ## Manifest and releases
 
@@ -66,14 +67,4 @@ The top level mirrors an app's `apps/server` and `apps/web`.
 ## Checks
 
 - The tests run from the repository's root.
-- The plugin is loaded into a real app before a release, as the app would load it.
-
-## Moving to it
-
-1. The template: look for packages in `server/`, build `web/src/` into `web/dist/`, move
-   [`examples/hello-plugin`](examples/hello-plugin), and add `prometheus check-plugin <folder>`,
-   which refuses a wrong layout.
-2. Each plugin: move its folders and release a new version.
-3. Each app: pin the new versions.
-
-Not decided: whether muse's `muse_studio` is renamed `muse_server`, which changes imports in apps.
+- `check-plugin` passes before a release.
