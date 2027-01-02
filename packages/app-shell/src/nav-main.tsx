@@ -10,6 +10,7 @@ import { useNav } from "@workspace/app-shell/nav"
 import { AREAS } from "@workspace/app-shell/features"
 import { inAppArea, under } from "@workspace/app-shell/plugin-nav"
 import { usePluginMenu } from "@workspace/plugin-sdk/host"
+import { placed } from "@workspace/plugin-sdk/registry"
 import {
   SidebarGroup,
   SidebarGroupContent,
@@ -43,33 +44,31 @@ export function NavMain({
         ) : null}
         <SidebarGroupContent className="flex flex-col gap-2">
           <SidebarMenu>
-            {inArea.map((item) => {
-              const active = isActive(item, pathname)
+            {placed(inArea, added).map((item) => {
+              if ("titleKey" in item)
+                return (
+                  <SidebarMenuItem key={item.url}>
+                    <SidebarMenuButton
+                      tooltip={t(item.titleKey)}
+                      isActive={isActive(item, pathname)}
+                      render={<Link href={item.url} />}
+                    >
+                      <item.icon />
+                      <span>{t(item.titleKey)}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )
+              const Icon = item.icon ?? PuzzleIcon
               return (
                 <SidebarMenuItem key={item.url}>
                   <SidebarMenuButton
-                    tooltip={t(item.titleKey)}
-                    isActive={active}
-                    render={<Link href={item.url} />}
-                  >
-                    <item.icon />
-                    <span>{t(item.titleKey)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              )
-            })}
-            {added.map((entry) => {
-              const Icon = entry.icon ?? PuzzleIcon
-              return (
-                <SidebarMenuItem key={entry.url}>
-                  <SidebarMenuButton
-                    tooltip={entry.title}
-                    isActive={under(entry.url, pathname)}
+                    tooltip={item.title}
+                    isActive={under(item.url, pathname)}
                     // Next has nothing to fetch ahead for an address a plugin draws.
-                    render={<Link href={entry.url} prefetch={false} />}
+                    render={<Link href={item.url} prefetch={false} />}
                   >
                     <Icon />
-                    <span>{entry.title}</span>
+                    <span>{item.title}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )

@@ -109,6 +109,7 @@ register("hello", (plugin) => {
   plugin.replace("/settings/users/", Hello) // only if listed in `web.replaces`
   plugin.menu({ path: "/settings/users/", title: "People" }) // an entry for such an address
   // With `area`, such an entry joins that group of the app's sidebar; it also titles the page.
+  // `before: "/design/"` puts it before the app's entry there, not after the group's own.
   plugin.extend("editor.node.menu", { title: "Hello" }) // a point the app names, see below
 })
 ```

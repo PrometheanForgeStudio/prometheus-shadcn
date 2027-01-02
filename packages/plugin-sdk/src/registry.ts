@@ -22,6 +22,9 @@ export type PluginMenuDef = {
   /** With `path`: the sidebar group it joins, after the app's own entries there. One of the
    * app's areas (`@workspace/app-shell/features`); otherwise it is listed under Plugins. */
   area?: string
+  /** With `area`: the address of the app's entry in that group to go before. Without it,
+   * or when the group has no such entry, it goes after the app's own. */
+  before?: string
 }
 
 /** What a plugin is handed to register with. */
@@ -119,6 +122,19 @@ export const extensionsAt = (
       .filter((e) => e.point === point)
       .map(({ item }) => ({ plugin, item }))
   )
+
+/** A group's entries: the app's own, with each added one before the entry it names. */
+export function placed<A extends { url: string }, B extends { before?: string }>(
+  own: A[],
+  added: B[]
+): (A | B)[] {
+  const at = (url: string) => added.filter((entry) => entry.before === url)
+  const named = new Set(own.map((item) => item.url))
+  return [
+    ...own.flatMap((item) => [...at(item.url), item]),
+    ...added.filter((entry) => !entry.before || !named.has(entry.before)),
+  ]
+}
 
 /** `/a` -> `/a/`: the way addresses are written in a manifest. */
 export const withSlash = (path: string) =>
