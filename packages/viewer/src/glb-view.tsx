@@ -14,6 +14,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js"
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js"
 import {
   CommandIcon,
+  ListTreeIcon,
   MaximizeIcon,
   MinimizeIcon,
   PauseIcon,
@@ -42,6 +43,13 @@ import {
   type View,
 } from "@workspace/viewer/three-view"
 import { CommandPalette, type Action } from "@workspace/viewer/command-palette"
+import {
+  outline,
+  pathTo,
+  shown,
+  type OutlineNode,
+} from "@workspace/viewer/outline"
+import { Outliner } from "@workspace/viewer/outliner"
 import "./viewer.css"
 
 const first = (value: number | readonly number[]) =>
@@ -216,7 +224,18 @@ type State = {
   skinned: boolean
   details?: Details
   before?: { triangles: number; size: Point }
+  nodes: OutlineNode[]
 }
+
+/** What the object tree has chosen, for the model at `src`. */
+type Choice = {
+  src: string
+  selected?: string
+  hidden: ReadonlySet<string>
+  isolated?: string
+}
+
+const NOTHING: ReadonlySet<string> = new Set()
 
 const EMPTY = {
   clips: [],
@@ -225,11 +244,13 @@ const EMPTY = {
   triangles: 0,
   size: [0, 0, 0] as Point,
   skinned: false,
+  nodes: [],
 }
 
 /**
  * A GLB you can turn and zoom, on plain three.js (no React renderer). With `tools` it also offers
- * ways of shading, sizes, bones, set views, keys, a command palette and a details panel. With
+ * ways of shading, sizes, bones, set views, keys, a command palette, a tree of its objects to
+ * select, hide and isolate, and a details panel. With
  * `compare` a second model shares the camera. Frees the GPU context on unmount.
  */
 export function GlbView({
@@ -283,6 +304,18 @@ export function GlbView({
   const [presenting, setPresenting] = useState(false)
   const [palette, setPalette] = useState(false)
   const [help, setHelp] = useState(false)
+  const [tree, setTree] = useState(false)
+  const [chosen, setChosen] = useState<Choice>({ src, hidden: NOTHING })
+  const choice: Choice = chosen.src === src ? chosen : { src, hidden: NOTHING }
+  const choose = (change: Partial<Choice>) =>
+    setChosen({ ...choice, ...change })
+  const state = loaded?.src === src ? loaded : undefined
+  // Only while the tree is open: closing it puts the whole model back. Not while comparing.
+  const outliner = tools && tree && !compare && !presenting
+  const nodes = state?.nodes
+  const drawn =
+    outliner && nodes ? shown(nodes, choice.hidden, choice.isolated) : null
+  const selected = outliner ? choice.selected : undefined
 
   // What the render loop reads: changing any of it never loads the model again.
   const live = useRef({
@@ -298,6 +331,9 @@ export function GlbView({
     marks,
     pins,
     onBones,
+    outliner,
+    drawn,
+    selected,
   })
   const api = useRef<{
     refresh: () => void
@@ -320,6 +356,9 @@ export function GlbView({
       marks,
       pins,
       onBones,
+      outliner,
+      drawn,
+      selected,
     }
     api.current?.refresh()
   }, [
@@ -335,6 +374,9 @@ export function GlbView({
     marks,
     pins,
     onBones,
+    outliner,
+    drawn,
+    selected,
   ])
 
   const other = compare?.src
@@ -368,6 +410,36 @@ export function GlbView({
     const inside = red.clone()
     inside.depthTest = false
     inside.opacity = 0.8
+
+    // The box round what is selected in the tree.
+    const around = new THREE.Box3Helper(new THREE.Box3(), 0x38bdf8)
+    const over = around.material as THREE.LineBasicMaterial
+    over.depthTest = false
+    over.transparent = true // drawn after the model
+    around.visible = false
+    const outlineSelected = () => {
+      const model = models[0]
+      const id = live.current.selected
+      const object = id
+        ? model?.root.getObjectByProperty("uuid", id)
+        : undefined
+      around.visible = !!object
+      if (!model || !object) return
+      // A skinned mesh is where it is posed now.
+      object.traverse((o) => {
+        const skin = o as THREE.SkinnedMesh
+        if (skin.isSkinnedMesh) skin.computeBoundingBox()
+      })
+      around.box.setFromObject(object)
+      // A bone or an empty has no geometry: a small box where it is.
+      if (around.box.isEmpty())
+        around.box.setFromCenterAndSize(
+          object.getWorldPosition(new THREE.Vector3()),
+          new THREE.Vector3().setScalar((model.size.y || 1) * 0.04)
+        )
+      // A little off the surface, or a box-shaped object hides its own outline.
+      around.box.expandByScalar(model.size.length() * 0.005)
+    }
 
     let width = 1
     let height = 1
@@ -447,12 +519,15 @@ export function GlbView({
       if (live.current.playing)
         for (const m of models) m.mixer.update(dt * live.current.speed)
       controls.update()
+      outlineSelected()
       paint()
       place()
       tick()
     }
     // The canvas is only readable in the same task that drew it, so draw and copy together.
     const copy = () => {
+      const boxed = around.visible
+      around.visible = false
       paint()
       const from = renderer.domElement
       const out = document.createElement("canvas")
@@ -462,6 +537,7 @@ export function GlbView({
       g.fillStyle = BACKGROUNDS[live.current.background] ?? "#2a2a2a"
       g.fillRect(0, 0, out.width, out.height)
       g.drawImage(from, 0, 0, out.width, out.height)
+      around.visible = boxed
       return out.toDataURL("image/png")
     }
     const shoot = (at: THREE.Vector3, model: Loaded) => {
@@ -499,6 +575,13 @@ export function GlbView({
       }
       playingClip = now.clip
       applied = now.look
+      // A layer the camera does not see, so that what is under a hidden object still can show,
+      // and clicks go through it.
+      models[0]?.root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh || (o as THREE.Light).isLight)
+          o.layers.set(!now.drawn || now.drawn.has(o.uuid) ? 0 : 1)
+      })
+      outlineSelected()
       dots.clear()
       for (const mark of now.marks ?? []) {
         const sphere = new THREE.Mesh(dot, mark.through ? inside : red)
@@ -516,8 +599,8 @@ export function GlbView({
       const from = down
       down = null
       const model = models[0]
-      const { onPick: pick, onSelect: select } = live.current
-      if ((!pick && !select) || !model || !from) return
+      const { onPick: pick, onSelect: select, outliner: listed } = live.current
+      if ((!pick && !select && !listed) || !model || !from) return
       if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 4) return // that was a turn
       const box = renderer.domElement.getBoundingClientRect()
       const ray = new THREE.Raycaster()
@@ -537,6 +620,11 @@ export function GlbView({
         skin.computeBoundingBox()
       })
       const found = ray.intersectObject(model.root, true)[0]
+      if (listed)
+        setChosen((was) => ({
+          ...(was.src === src ? was : { src, hidden: NOTHING }),
+          selected: found?.object.uuid,
+        }))
       if (!found) return
       const mesh = found.object as THREE.Mesh
       const materials = [mesh.material].flat()
@@ -567,7 +655,9 @@ export function GlbView({
         models.push(...found)
         const first = found[0]!
         const second = found[1]
-        first.scene.add(dots)
+        first.scene.add(dots, around)
+        // Before any clip plays or shading swaps the materials.
+        const nodes = outline(first.root)
         // Before any clip plays, so the joints are read at rest.
         live.current.onBones?.(bonesOf(first.root))
         frame(camera, controls.target, first.box, "angle")
@@ -598,6 +688,7 @@ export function GlbView({
           finishes: first.finishes,
           swatches: first.swatches,
           details: first.details,
+          nodes,
           before: second && {
             triangles: second.triangles,
             size: second.size.toArray() as Point,
@@ -623,6 +714,7 @@ export function GlbView({
       dot.dispose()
       red.dispose()
       inside.dispose()
+      around.dispose()
       environment.dispose()
       pmrem.dispose()
       renderer.dispose()
@@ -631,7 +723,6 @@ export function GlbView({
     }
   }, [src, other])
 
-  const state = loaded?.src === src ? loaded : undefined
   const clips = state?.clips ?? []
   const finishes = state?.finishes ?? []
   const before = compare && state?.other === other ? state?.before : undefined
@@ -687,6 +778,10 @@ export function GlbView({
         playing: clips.length ? playing : undefined,
         speed: clips.length ? speed : undefined,
         model: state && { triangles: state.triangles, size_m: state.size },
+        selected:
+          selected && state
+            ? pathTo(state.nodes, selected).at(-1)?.name
+            : undefined,
       }),
     }
   })
@@ -714,6 +809,15 @@ export function GlbView({
       finish: all[(all.indexOf(was.finish) + by + all.length) % all.length]!,
     }))
   }
+
+  const hide = (id: string) => {
+    const next = new Set(choice.hidden)
+    if (!next.delete(id)) next.add(id)
+    choose({ hidden: next })
+  }
+  const isolate = (id: string) =>
+    choose({ isolated: choice.isolated === id ? undefined : id, selected: id })
+  const showAll = () => choose({ hidden: NOTHING, isolated: undefined })
 
   const commands: Action[] = [
     ...KEY_VIEWS.map((v, i) => ({
@@ -746,6 +850,34 @@ export function GlbView({
       run: () => setBackground(b),
     })),
     { key: "p", label: t("present"), run: () => setPresenting((on) => !on) },
+    ...(compare
+      ? []
+      : [
+          {
+            key: "o",
+            label: t("command.objects"),
+            run: () => setTree((on) => !on),
+          },
+        ]),
+    ...(outliner
+      ? [
+          {
+            key: "h",
+            label: t("command.hideSelected"),
+            run: () => {
+              if (selected) hide(selected)
+            },
+          },
+          {
+            key: "i",
+            label: t("command.isolateSelected"),
+            run: () => {
+              if (selected) isolate(selected)
+            },
+          },
+          { label: t("outliner.showAll"), run: showAll },
+        ]
+      : []),
     ...(clips.length
       ? [
           {
@@ -869,6 +1001,18 @@ export function GlbView({
             </Button>
           ))}
           <span className="mx-1 h-4 w-px bg-border" />
+          {compare ? null : (
+            <Button
+              size="xs"
+              variant={tree ? "secondary" : "ghost"}
+              aria-pressed={tree}
+              title={t("keyHint", { key: "o" })}
+              onClick={() => setTree(!tree)}
+            >
+              <ListTreeIcon />
+              {t("outliner.title")}
+            </Button>
+          )}
           <Button
             size="icon-xs"
             variant="ghost"
@@ -916,157 +1060,182 @@ export function GlbView({
         </div>
       )}
       <div
-        ref={host}
         className={cn(
-          "relative overflow-hidden rounded-lg",
-          background === "checker" && "checker",
-          className,
-          presenting && "aspect-auto h-full min-h-0"
+          "grid min-w-0 gap-2",
+          outliner && "md:grid-cols-[minmax(0,1fr)_18rem]",
+          presenting && "min-h-0"
         )}
-        style={{ backgroundColor: BACKGROUNDS[background] }}
       >
-        {pins?.length ? (
-          <div
-            ref={overlay}
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-          >
-            {pins.map((pin) => (
-              <button
-                key={pin.id}
-                type="button"
-                data-pin={pin.id}
-                aria-label={t("note", { number: pin.label })}
-                onClick={() => onPin?.(pin.id)}
-                className={cn(
-                  "pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[10px] font-bold text-white shadow",
-                  TONES[pin.tone]
-                )}
-              >
-                {pin.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {compare && (
-          <>
-            <span className="absolute top-2 left-2 rounded-md border bg-background px-2 py-0.5 text-xs">
-              {compare.labels[1]}
-            </span>
-            <span className="absolute top-2 right-2 rounded-md border bg-background px-2 py-0.5 text-xs">
-              {compare.labels[0]}
-            </span>
-          </>
-        )}
-        {compare?.mode === "slider" && (
-          <>
-            <span
-              className="pointer-events-none absolute inset-y-0 w-px bg-primary"
-              style={{ left: `${split}%` }}
-            />
-            <Slider
-              min={0}
-              max={100}
-              value={[split]}
-              onValueChange={(value) => setSplit(first(value))}
-              aria-label={t("divider")}
-              className="absolute inset-x-0 bottom-10"
-            />
-          </>
-        )}
-        {state && !state.error && tools && (
-          <p className="pointer-events-none absolute right-2 bottom-2 rounded-md border bg-background/80 px-2 py-0.5 text-right font-mono text-xs">
-            {t("triangles", {
-              count: state.triangles,
-              number: state.triangles.toLocaleString(),
-            })}{" "}
-            · {state.size.map(metres).join(" × ")}
-            {before && compare ? (
-              <span className="block text-muted-foreground">
-                {t("since", {
-                  version: compare.labels[1],
-                  triangles: signed(state.triangles - before.triangles),
-                  height: signed(state.size[1] - before.size[1], 3),
-                })}
-              </span>
-            ) : null}
-          </p>
-        )}
-        {help && (
-          <div className="absolute top-2 right-2 z-20 max-h-[90%] overflow-auto rounded-md border bg-background/95 p-3 text-xs">
-            <p className="mb-1 font-medium">{t("keys")}</p>
-            {commands
-              .filter((c) => c.key)
-              .map((c) => (
-                <p key={c.label} className="flex justify-between gap-4">
-                  <span>{c.label}</span>
-                  <kbd className="font-mono">
-                    {c.key === " " ? t("space") : c.key}
-                  </kbd>
-                </p>
-              ))}
-            <p className="flex justify-between gap-4">
-              <span>{t("commands")}</span>
-              <kbd className="font-mono">Ctrl/⌘ K</kbd>
-            </p>
-          </div>
-        )}
-        {clips.length > 0 && (
-          <div className="absolute bottom-2 left-2 z-10 flex max-w-[70%] flex-wrap items-center gap-1 rounded-md bg-background/80 p-1">
-            <Button
-              size="icon-xs"
-              variant="outline"
-              aria-label={playing ? t("pause") : t("play")}
-              onClick={() => setPlaying(!playing)}
+        <div
+          ref={host}
+          className={cn(
+            "relative overflow-hidden rounded-lg",
+            background === "checker" && "checker",
+            className,
+            presenting && "aspect-auto h-full min-h-0"
+          )}
+          style={{ backgroundColor: BACKGROUNDS[background] }}
+        >
+          {pins?.length ? (
+            <div
+              ref={overlay}
+              className="pointer-events-none absolute inset-0 overflow-hidden"
             >
-              {playing ? <PauseIcon /> : <PlayIcon />}
-            </Button>
-            {clips.length > 1 && (
+              {pins.map((pin) => (
+                <button
+                  key={pin.id}
+                  type="button"
+                  data-pin={pin.id}
+                  aria-label={t("note", { number: pin.label })}
+                  onClick={() => onPin?.(pin.id)}
+                  className={cn(
+                    "pointer-events-auto absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white text-[10px] font-bold text-white shadow",
+                    TONES[pin.tone]
+                  )}
+                >
+                  {pin.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {compare && (
+            <>
+              <span className="absolute top-2 left-2 rounded-md border bg-background px-2 py-0.5 text-xs">
+                {compare.labels[1]}
+              </span>
+              <span className="absolute top-2 right-2 rounded-md border bg-background px-2 py-0.5 text-xs">
+                {compare.labels[0]}
+              </span>
+            </>
+          )}
+          {compare?.mode === "slider" && (
+            <>
+              <span
+                className="pointer-events-none absolute inset-y-0 w-px bg-primary"
+                style={{ left: `${split}%` }}
+              />
+              <Slider
+                min={0}
+                max={100}
+                value={[split]}
+                onValueChange={(value) => setSplit(first(value))}
+                aria-label={t("divider")}
+                className="absolute inset-x-0 bottom-10"
+              />
+            </>
+          )}
+          {state && !state.error && tools && (
+            <p className="pointer-events-none absolute right-2 bottom-2 rounded-md border bg-background/80 px-2 py-0.5 text-right font-mono text-xs">
+              {t("triangles", {
+                count: state.triangles,
+                number: state.triangles.toLocaleString(),
+              })}{" "}
+              · {state.size.map(metres).join(" × ")}
+              {before && compare ? (
+                <span className="block text-muted-foreground">
+                  {t("since", {
+                    version: compare.labels[1],
+                    triangles: signed(state.triangles - before.triangles),
+                    height: signed(state.size[1] - before.size[1], 3),
+                  })}
+                </span>
+              ) : null}
+            </p>
+          )}
+          {help && (
+            <div className="absolute top-2 right-2 z-20 max-h-[90%] overflow-auto rounded-md border bg-background/95 p-3 text-xs">
+              <p className="mb-1 font-medium">{t("keys")}</p>
+              {commands
+                .filter((c) => c.key)
+                .map((c) => (
+                  <p key={c.label} className="flex justify-between gap-4">
+                    <span>{c.label}</span>
+                    <kbd className="font-mono">
+                      {c.key === " " ? t("space") : c.key}
+                    </kbd>
+                  </p>
+                ))}
+              <p className="flex justify-between gap-4">
+                <span>{t("commands")}</span>
+                <kbd className="font-mono">Ctrl/⌘ K</kbd>
+              </p>
+            </div>
+          )}
+          {clips.length > 0 && (
+            <div className="absolute bottom-2 left-2 z-10 flex max-w-[70%] flex-wrap items-center gap-1 rounded-md bg-background/80 p-1">
+              <Button
+                size="icon-xs"
+                variant="outline"
+                aria-label={playing ? t("pause") : t("play")}
+                onClick={() => setPlaying(!playing)}
+              >
+                {playing ? <PauseIcon /> : <PlayIcon />}
+              </Button>
+              {clips.length > 1 && (
+                <NativeSelect
+                  size="sm"
+                  aria-label={t("animation")}
+                  value={clip}
+                  onChange={(e) => setClip(Number(e.target.value))}
+                  className="text-xs"
+                >
+                  {clips.map((c, i) => (
+                    <NativeSelectOption key={i} value={i}>
+                      {c.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+              <Scrubber
+                ref={scrubber}
+                max={clips[clip]?.seconds ?? clips[0]!.seconds}
+                onSeek={(seconds) => {
+                  setPlaying(false)
+                  api.current?.seek(seconds)
+                }}
+              />
+              <span ref={readout} className="w-12 font-mono text-xs" />
               <NativeSelect
                 size="sm"
-                aria-label={t("animation")}
-                value={clip}
-                onChange={(e) => setClip(Number(e.target.value))}
+                aria-label={t("speed")}
+                value={speed}
+                onChange={(e) => setSpeed(Number(e.target.value))}
                 className="text-xs"
               >
-                {clips.map((c, i) => (
-                  <NativeSelectOption key={i} value={i}>
-                    {c.name}
+                {SPEEDS.map((v) => (
+                  <NativeSelectOption key={v} value={v}>
+                    {v}×
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-            )}
-            <Scrubber
-              ref={scrubber}
-              max={clips[clip]?.seconds ?? clips[0]!.seconds}
-              onSeek={(seconds) => {
-                setPlaying(false)
-                api.current?.seek(seconds)
-              }}
-            />
-            <span ref={readout} className="w-12 font-mono text-xs" />
-            <NativeSelect
-              size="sm"
-              aria-label={t("speed")}
-              value={speed}
-              onChange={(e) => setSpeed(Number(e.target.value))}
-              className="text-xs"
-            >
-              {SPEEDS.map((v) => (
-                <NativeSelectOption key={v} value={v}>
-                  {v}×
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            </div>
+          )}
+          {!state && (
+            <div className="absolute inset-0 animate-pulse bg-muted/40" />
+          )}
+          {state?.error && (
+            <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
+              {t("loadFailed", { error: state.error })}
+            </p>
+          )}
+        </div>
+        {outliner && nodes ? (
+          <div className="relative h-96 md:h-auto">
+            <div className="absolute inset-0">
+              <Outliner
+                key={src}
+                nodes={nodes}
+                selected={selected}
+                hidden={choice.hidden}
+                isolated={choice.isolated}
+                onSelect={(id) => choose({ selected: id })}
+                onHide={hide}
+                onIsolate={isolate}
+                onShowAll={showAll}
+              />
+            </div>
           </div>
-        )}
-        {!state && (
-          <div className="absolute inset-0 animate-pulse bg-muted/40" />
-        )}
-        {state?.error && (
-          <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
-            {t("loadFailed", { error: state.error })}
-          </p>
-        )}
+        ) : null}
       </div>
       {tools && !presenting && state?.details ? (
         <ModelDetails details={state.details} />
