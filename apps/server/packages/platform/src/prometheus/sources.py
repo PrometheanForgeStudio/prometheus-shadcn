@@ -37,7 +37,6 @@ def git(*args: str, cwd: Path) -> str:
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_ALLOW_PROTOCOL": "https:ssh:file",
-        "GIT_TRACE": "1",
     }
     try:
         done = subprocess.run(
@@ -54,7 +53,7 @@ def git(*args: str, cwd: Path) -> str:
     except subprocess.TimeoutExpired as exc:
         raise SourceError("Git took too long") from exc
     if done.returncode:
-        raise SourceError(f"Git: {done.stderr.strip()[-6000:]}")
+        raise SourceError(f"Git: {done.stderr.strip()[-300:]}")
     return done.stdout.strip()
 
 
