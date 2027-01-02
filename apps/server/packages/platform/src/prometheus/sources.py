@@ -33,7 +33,7 @@ def remove(path: Path) -> None:
 
 
 def git(*args: str, cwd: Path) -> str:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https:ssh:file"}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https:ssh:file", "GIT_TRACE": "1"}
     try:
         done = subprocess.run(
             # No links: what is fetched is only the files in its folder.
@@ -49,7 +49,7 @@ def git(*args: str, cwd: Path) -> str:
     except subprocess.TimeoutExpired as exc:
         raise SourceError("Git took too long") from exc
     if done.returncode:
-        raise SourceError(f"Git: {done.stderr.strip()[-300:]}")
+        raise SourceError(f"Git: {done.stderr.strip()[-6000:]}")
     return done.stdout.strip()
 
 

@@ -81,3 +81,9 @@ def test_each_plugin_of_a_repository_installs_by_itself(repo: Path, tmp_path: Pa
         assert (plan.name, plan.files) == (name, 1)
         assert plugins.install(data, plan.hash) == [name]
     assert sorted(p.name for p in plugins.installed(data)) == ["comics", "script"]
+
+
+def test_temporary_from_github(tmp_path: Path) -> None:
+    address = "https://github.com/PrometheanForgeStudio/muse#muse_studio/api"
+    sources.fetch(address, "v0.5.0", tmp_path / "files")
+    assert "assets.py" in files(tmp_path / "files")
