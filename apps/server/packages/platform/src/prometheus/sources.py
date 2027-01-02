@@ -32,14 +32,20 @@ def remove(path: Path) -> None:
         shutil.rmtree(path, onexc=_writable)
 
 
-def git(*args: str, cwd: Path) -> str:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https:ssh:file", "GIT_TRACE": "1"}
+def git(*args: str, cwd: Path, input: str | None = None) -> str:
+    env = {
+        **os.environ,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_ALLOW_PROTOCOL": "https:ssh:file",
+        "GIT_TRACE": "1",
+    }
     try:
         done = subprocess.run(
             # No links: what is fetched is only the files in its folder.
             ["git", "-c", "core.symlinks=false", "-c", "core.autocrlf=false", *args],
             cwd=cwd,
             env=env,
+            input=input,
             capture_output=True,
             text=True,
             timeout=600,
@@ -121,6 +127,13 @@ def _check_out_folder(repo: Path, commit: str, folder: str, into: Path) -> None:
     listed = git("ls-tree", "-d", "--name-only", commit, "--", f":(literal){folder}", cwd=repo)
     if not listed:
         raise SourceError(f"There is no folder {folder} in that repository")
+    # Fetched here in one go: Git for Windows cannot read what a checkout fetches on its own.
+    listed = git("rev-list", "--objects", "--missing=print", f"{commit}:{folder}", cwd=repo)
+    missing = [line[1:] for line in listed.splitlines() if line.startswith("?")]
+    if missing:
+        fetch_only = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"]
+        wanted = "".join(f"{object_id}\n" for object_id in missing)
+        git(*fetch_only, "--filter=blob:none", "--stdin", "origin", cwd=repo, input=wanted)
     git("checkout", "--quiet", commit, "--", f":(literal){folder}", cwd=repo)
     if into.exists():
         into.rmdir()  # Windows does not rename onto an empty folder
