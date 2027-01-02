@@ -103,5 +103,22 @@
       "light": "Light",
       "camera": "Camera"
     }
+  },
+  "edit": {
+    "translate": "Move",
+    "rotate": "Rotate",
+    "scale": "Scale",
+    "delete": "Delete",
+    "undo": "Undo",
+    "name": "Object name",
+    "taken": "Another object has that name.",
+    "save": "Save as new version",
+    "saving": "Saving…",
+    "discard": "Discard",
+    "changes_one": "{{count}} change",
+    "changes_other": "{{count}} changes",
+    "failed": "Could not save: {{error}}",
+    "fixed": "This object cannot be changed here.",
+    "animated": "Animated models cannot be changed here."
   }
 }

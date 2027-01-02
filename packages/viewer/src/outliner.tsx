@@ -67,6 +67,7 @@ export function Outliner({
   onHide,
   onIsolate,
   onShowAll,
+  tools,
 }: {
   nodes: OutlineNode[]
   selected?: string
@@ -76,6 +77,8 @@ export function Outliner({
   onHide: (id: string) => void
   onIsolate: (id: string) => void
   onShowAll: () => void
+  /** Shown at the foot, such as the editing tools. */
+  tools?: React.ReactNode
 }) {
   const { t } = useTranslation("viewer")
   const [words, setWords] = React.useState("")
@@ -267,6 +270,7 @@ export function Outliner({
           ))}
         </dl>
       )}
+      {tools}
     </div>
   )
 }
