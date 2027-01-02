@@ -6,6 +6,7 @@ import {
   getState,
   isPluginPath,
   list,
+  placed,
   register,
 } from "../packages/plugin-sdk/src/registry.ts"
 
@@ -63,4 +64,18 @@ test("a menu entry leads to a page, or to an address the plugin replaces", () =>
   register("a", (p) => p.menu({ path: "/runs/", title: "Runs" })) // refused
   assert.equal(getState().registered.get("a"), undefined)
   list([])
+})
+
+test("an added menu entry goes before the app's entry it names, else last", () => {
+  const own = [{ url: "/a/" }, { url: "/b/" }]
+  const first = { path: "/x/", before: "/a/" }
+  const last = { path: "/y/" }
+  const gone = { path: "/z/", before: "/nowhere/" }
+  assert.deepEqual(placed(own, [last, first, gone]), [
+    first,
+    own[0],
+    own[1],
+    last,
+    gone,
+  ])
 })
