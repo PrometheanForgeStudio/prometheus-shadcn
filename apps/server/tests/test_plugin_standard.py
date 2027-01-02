@@ -24,6 +24,8 @@ def plugin(tmp_path: Path) -> Path:
 
 
 def test_the_example_follows_the_standard_and_loads(plugin: Path) -> None:
+    (plugin / "tests").mkdir()
+    (plugin / "tests/__init__.py").write_text("")
     assert plugin_check.layout(plugin) == []
     assert plugin_check.load([plugin]) == []
     assert main(["check-plugin", str(plugin)]) == 0

@@ -35,7 +35,7 @@ def layout(folder: Path) -> list[str]:
     found += [
         f"{child.name}/ is a Python package at the root: it belongs in server/"
         for child in sorted(folder.iterdir())
-        if child.name != "server" and (child / "__init__.py").is_file()
+        if child.name not in ("server", "tests") and (child / "__init__.py").is_file()
     ]
     if server := manifest.server:
         core = manifest.name.replace("-", "_")
