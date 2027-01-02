@@ -32,7 +32,7 @@ def remove(path: Path) -> None:
         shutil.rmtree(path, onexc=_writable)
 
 
-def git(*args: str, cwd: Path, input: str | None = None) -> str:
+def git(*args: str, cwd: Path) -> str:
     env = {
         **os.environ,
         "GIT_TERMINAL_PROMPT": "0",
@@ -45,7 +45,6 @@ def git(*args: str, cwd: Path, input: str | None = None) -> str:
             ["git", "-c", "core.symlinks=false", "-c", "core.autocrlf=false", *args],
             cwd=cwd,
             env=env,
-            input=input,
             capture_output=True,
             text=True,
             timeout=600,
@@ -130,10 +129,9 @@ def _check_out_folder(repo: Path, commit: str, folder: str, into: Path) -> None:
     # Fetched here in one go: Git for Windows cannot read what a checkout fetches on its own.
     listed = git("rev-list", "--objects", "--missing=print", f"{commit}:{folder}", cwd=repo)
     missing = [line[1:] for line in listed.splitlines() if line.startswith("?")]
-    if missing:
-        fetch_only = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"]
-        wanted = "".join(f"{object_id}\n" for object_id in missing)
-        git(*fetch_only, "--filter=blob:none", "--stdin", "origin", cwd=repo, input=wanted)
+    fetch_only = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none"]
+    for start in range(0, len(missing), 500):  # a Windows command line is not endless
+        git(*fetch_only, "origin", *missing[start : start + 500], cwd=repo)
     git("checkout", "--quiet", commit, "--", f":(literal){folder}", cwd=repo)
     if into.exists():
         into.rmdir()  # Windows does not rename onto an empty folder
