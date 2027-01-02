@@ -17,7 +17,7 @@ import os
 import sys
 from pathlib import Path
 
-from prometheus.identity import APP
+from prometheus.identity import APP, APP_DIR
 
 ENV = f"{APP.env_prefix}PLUGIN_PATH"
 
@@ -59,12 +59,22 @@ def approved(data_dir: Path) -> list[str]:
     return out
 
 
+def own() -> list[str]:
+    """The folders of the app's own plugins (`{"folder": ...}` in app.json)."""
+    out = []
+    for entry in APP.plugins:
+        if "folder" in entry:
+            root = (APP_DIR.parents[3] / entry["folder"]).resolve()
+            out += folders(root, root, root.name)
+    return out
+
+
 def add(data_dir: Path | None = None) -> None:
     """Puts them at the end of this process's path: nothing of the app's is replaced."""
     given = os.environ.get(ENV)
     if given is None:
         default = os.environ.get(f"{APP.env_prefix}DATA_DIR") or f"~/.local/share/{APP.slug}"
-        found = approved(data_dir or Path(default).expanduser())
+        found = [*approved(data_dir or Path(default).expanduser()), *own()]
     else:
         found = [folder for folder in given.split(os.pathsep) if folder]
     if not found:

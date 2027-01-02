@@ -75,7 +75,8 @@ def _openapi(output: Path | None) -> int:
     # Building the app migrates a database: give it a throwaway one.
     with tempfile.TemporaryDirectory() as data_dir:
         # Every feature: the typed client must cover the ones this app has off, too.
-        settings = Settings(data_dir=Path(data_dir), bundled_plugins=False)
+        # With what app.json ships: an app's own code may import a plugin's.
+        settings = Settings(data_dir=Path(data_dir))
         app = create_app(settings, enabled=features.available())
         spec = app.openapi()
         app.state.db.engine.dispose()

@@ -21,7 +21,8 @@ class AppIdentity:
     features: list[str]
     """The optional features that are on (see prometheus.features)."""
     plugins: list[dict[str, str]] = field(default_factory=list)
-    """The plugins it ships with: `{address, ref, hash}` (see prometheus.plugins.bundled)."""
+    """The plugins it ships with: `{address, ref, hash}` (see prometheus.plugins.bundled), or
+    `{folder}` for one kept in the app's repository (see prometheus.plugins.own)."""
     catalog: list[dict] = field(default_factory=list)
     """What the app suggests in its catalogs: `{kind, address, ref, name, title, off}`. Nothing
     of it is fetched until a person asks."""

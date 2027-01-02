@@ -106,9 +106,9 @@ def test_a_client_can_load_tools_on_demand(admin: TestClient) -> None:
 
     listed = {t["name"] for t in ask("tools/list")["tools"]}
     assert {"list_skills", "find_tools", "use_tool"} <= listed
-    assert "check_model" not in listed and "check_model" in names(admin, secret)
-    found = json.loads(use("find_tools", about="check a model")["content"][0]["text"])
-    assert "check_model" in {t["name"] for t in found}
+    assert "weigh_anchor" not in listed and "weigh_anchor" in names(admin, secret)
+    found = json.loads(use("find_tools", about="weigh the anchor")["content"][0]["text"])
+    assert "weigh_anchor" in {t["name"] for t in found}
     assert all(t["input_schema"] for t in found)
     users = use("use_tool", name="list_users")
     assert json.loads(users["content"][0]["text"])[0]["username"] == "admin"

@@ -12,6 +12,8 @@ It can also give the assistant tools (`plugin.tool`), stop a tool call before it
 signed-in person, and every write their CSRF token. Ask for more with `AdminUser`. A change that
 breaks plugins raises `prometheus.plugins.SDK`.
 
+What is the assistant's, such as its skills, is in `prometheus.assistant.plugin_api`.
+
 A plugin loaded at startup may set `plugin.feature` to a `Feature`, and be a part of the app.
 """
 
@@ -25,23 +27,40 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic_ai import RunContext, Tool
 
-from prometheus.auth.deps import AdminUser, Authed, CurrentUser, DbSession, SettingsStore
+from prometheus.auth.deps import (
+    AdminUser,
+    Authed,
+    CurrentUser,
+    DbSession,
+    SettingsStore,
+    require_admin,
+)
+from prometheus.crypto import SecretBox, SecretError
+from prometheus.db.models import AiConversation
 from prometheus.events import Event
 from prometheus.features import Feature
-from prometheus.tooling import ToolContext
+from prometheus.identity import APP
+from prometheus.tooling import LocalMcp, Specialist, ToolContext
 
 __all__ = [
+    "APP",
     "AdminUser",
+    "AiConversation",
     "Authed",
     "CurrentUser",
     "DbSession",
     "Event",
     "Feature",
+    "LocalMcp",
     "RunContext",
+    "SecretBox",
+    "SecretError",
     "ServerPlugin",
     "SettingsStore",
+    "Specialist",
     "ToolCall",
     "ToolContext",
+    "require_admin",
 ]
 
 

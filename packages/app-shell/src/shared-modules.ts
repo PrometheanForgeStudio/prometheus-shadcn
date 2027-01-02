@@ -57,22 +57,78 @@ import * as UiLibUtils from "@workspace/ui/lib/utils"
 import * as NextLink from "next/link"
 import * as NextNavigation from "next/navigation"
 import * as ReactI18next from "react-i18next"
+import * as DndKitCore from "@dnd-kit/core"
+import * as AppShellDashboardStatCard from "@workspace/app-shell/dashboard/stat-card"
+import * as AssistantApi from "@workspace/assistant/api"
+import * as AssistantChatStore from "@workspace/assistant/chat-store"
+import * as AssistantPanelStore from "@workspace/assistant/panel-store"
+import * as AssistantResults from "@workspace/assistant/results"
+import * as AssistantUseModels from "@workspace/assistant/use-models"
+import * as ChatElementsFileTree from "@workspace/chat/elements/file-tree"
+import * as ChatElementsModelSelector from "@workspace/chat/elements/model-selector"
+import * as FlowCanvas from "@workspace/flow/canvas"
+import * as FlowChoiceEdge from "@workspace/flow/choice-edge"
+import * as FlowConnect from "@workspace/flow/connect"
+import * as FlowGroupBox from "@workspace/flow/group-box"
+import * as FlowNodeFrame from "@workspace/flow/node-frame"
+import * as FlowNodePicker from "@workspace/flow/node-picker"
+import * as FlowNodeWheel from "@workspace/flow/node-wheel"
+import * as FlowNoteCard from "@workspace/flow/note-card"
+import * as FlowRerouteCard from "@workspace/flow/reroute-card"
+import * as FlowShortcuts from "@workspace/flow/shortcuts"
+import * as FlowToolbar from "@workspace/flow/toolbar"
+import * as FlowTyped from "@workspace/flow/typed"
+import * as FlowUseFileDrop from "@workspace/flow/use-file-drop"
+import * as FlowUseHistory from "@workspace/flow/use-history"
+import * as FlowUseKeys from "@workspace/flow/use-keys"
+import * as PluginSdkHost from "@workspace/plugin-sdk/host"
+import * as UiComponentsCodeBlock from "@workspace/ui/components/code-block"
+import * as ViewerGlbView from "@workspace/viewer/glb-view"
+import * as ViewerThreeView from "@workspace/viewer/three-view"
+import * as XyflowReact from "@xyflow/react"
+import * as NextDynamic from "next/dynamic"
+import * as ReactMarkdown from "react-markdown"
 
 import { share } from "@workspace/plugin-sdk/shared"
 
 const SHARED = {
+  "@dnd-kit/core": DndKitCore,
   "@workspace/api-client": ApiClient,
   "@workspace/app-shell/api": AppShellApi,
   "@workspace/app-shell/app": AppShellApp,
   "@workspace/app-shell/auth-provider": AppShellAuthProvider,
   "@workspace/app-shell/capabilities-provider": AppShellCapabilitiesProvider,
+  "@workspace/app-shell/dashboard/stat-card": AppShellDashboardStatCard,
   "@workspace/app-shell/features": AppShellFeatures,
   "@workspace/app-shell/lib/appearance": AppShellLibAppearance,
   "@workspace/app-shell/lib/format": AppShellLibFormat,
   "@workspace/app-shell/lib/time": AppShellLibTime,
   "@workspace/app-shell/nav": AppShellNav,
   "@workspace/app-shell/shell": AppShellShell,
+  "@workspace/assistant/api": AssistantApi,
+  "@workspace/assistant/chat-store": AssistantChatStore,
+  "@workspace/assistant/panel-store": AssistantPanelStore,
+  "@workspace/assistant/results": AssistantResults,
+  "@workspace/assistant/use-models": AssistantUseModels,
+  "@workspace/chat/elements/file-tree": ChatElementsFileTree,
+  "@workspace/chat/elements/model-selector": ChatElementsModelSelector,
+  "@workspace/flow/canvas": FlowCanvas,
+  "@workspace/flow/choice-edge": FlowChoiceEdge,
+  "@workspace/flow/connect": FlowConnect,
+  "@workspace/flow/group-box": FlowGroupBox,
+  "@workspace/flow/node-frame": FlowNodeFrame,
+  "@workspace/flow/node-picker": FlowNodePicker,
+  "@workspace/flow/node-wheel": FlowNodeWheel,
+  "@workspace/flow/note-card": FlowNoteCard,
+  "@workspace/flow/reroute-card": FlowRerouteCard,
+  "@workspace/flow/shortcuts": FlowShortcuts,
+  "@workspace/flow/toolbar": FlowToolbar,
+  "@workspace/flow/typed": FlowTyped,
+  "@workspace/flow/use-file-drop": FlowUseFileDrop,
+  "@workspace/flow/use-history": FlowUseHistory,
+  "@workspace/flow/use-keys": FlowUseKeys,
   "@workspace/i18n": I18n,
+  "@workspace/plugin-sdk/host": PluginSdkHost,
   "@workspace/ui/components/alert": UiAlert,
   "@workspace/ui/components/alert-dialog": UiAlertDialog,
   "@workspace/ui/components/avatar": UiAvatar,
@@ -81,6 +137,7 @@ const SHARED = {
   "@workspace/ui/components/button": UiButton,
   "@workspace/ui/components/card": UiCard,
   "@workspace/ui/components/checkbox": UiCheckbox,
+  "@workspace/ui/components/code-block": UiComponentsCodeBlock,
   "@workspace/ui/components/collapsible": UiCollapsible,
   "@workspace/ui/components/combobox": UiCombobox,
   "@workspace/ui/components/dialog": UiDialog,
@@ -112,9 +169,14 @@ const SHARED = {
   "@workspace/ui/components/toggle-group": UiToggleGroup,
   "@workspace/ui/components/tooltip": UiTooltip,
   "@workspace/ui/lib/utils": UiLibUtils,
+  "@workspace/viewer/glb-view": ViewerGlbView,
+  "@workspace/viewer/three-view": ViewerThreeView,
+  "@xyflow/react": XyflowReact,
+  "next/dynamic": NextDynamic,
   "next/link": NextLink,
   "next/navigation": NextNavigation,
   "react-i18next": ReactI18next,
+  "react-markdown": ReactMarkdown,
 }
 
 for (const [name, module] of Object.entries(SHARED)) share(name, module)

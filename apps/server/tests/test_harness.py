@@ -195,10 +195,10 @@ def test_deferred_tools_are_loaded_when_searched_for(admin: TestClient, script: 
     script.steps = ["Hello."]
     send(admin, chat, "Hi")
     assert {"list_skills", "show_ui"} <= set(script.tools)
-    assert "check_model" not in script.tools
-    script.steps = [("search_tools", {"queries": ["check model"]}), "Found."]
-    send(admin, chat, "Check my model")
-    assert "check_model" in script.tools
+    assert "weigh_anchor" not in script.tools
+    script.steps = [("search_tools", {"queries": ["weigh anchor"]}), "Found."]
+    send(admin, chat, "Weigh the anchor")
+    assert "weigh_anchor" in script.tools
 
 
 def test_the_fallback_model_takes_over(

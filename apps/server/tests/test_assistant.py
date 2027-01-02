@@ -14,7 +14,9 @@ from pydantic_ai import ModelRetry, Tool
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, DeltaToolCall, FunctionModel
 
+from prometheus import features
 from prometheus.assistant import providers
+from prometheus.identity import APP
 
 OLLAMA = {"kind": "ollama", "name": "Local", "values": {"base_url": "http://127.0.0.1:1"}}
 
@@ -435,6 +437,8 @@ def test_a_reply_that_stops_for_approval_says_so(admin: TestClient, script: Scri
 
 
 def test_an_app_without_files_refuses_a_file_block(admin: TestClient, script: Script) -> None:
+    if any(tool.name == "show_ui" for part in features.load(APP.features) for tool in part.tools):
+        pytest.skip("a feature of this app shows files")
     chat = new_chat(admin)
     picture = {"type": "image", "asset_id": "a", "version": "v1", "path": "a.png"}
     script.steps = [("show_ui", {"blocks": [picture]}), "Done."]

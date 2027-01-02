@@ -132,6 +132,14 @@ export function Replaceable({
   return settled.has(plugin) ? children : <Spinner className="mx-auto" />
 }
 
+/** Whether a plugin's component is what is shown at `path`. */
+export function useReplaced(path: string): boolean {
+  const { listed, registered } = usePlugins()
+  const key = withSlash(path)
+  const plugin = listed?.find((p) => p.replaces.includes(key))?.name
+  return !!plugin && !!registered.get(plugin)?.replaced.has(key)
+}
+
 /** A plugin's own page, at /p/?plugin=<name>&page=<id>. */
 export function PluginPage({
   plugin,

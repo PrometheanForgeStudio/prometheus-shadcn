@@ -105,12 +105,15 @@ const Hello = () => (
 register("hello", (plugin) => {
   plugin.page("main", { title: "Hello", component: Hello }) // /p/?plugin=hello&page=main
   plugin.menu({ page: "main", title: "Hello" }) // `icon` and `adminOnly` are optional
-  plugin.slot("dashboard", Hello) // also "header", "page.top", "page.bottom"
+  plugin.slot("dashboard", Hello) // also "header", "page.top", "page.bottom", "overlay", "panel"
   plugin.replace("/settings/users/", Hello) // only if listed in `web.replaces`
   plugin.menu({ path: "/settings/users/", title: "People" }) // an entry for such an address
   // With `area`, such an entry joins that group of the app's sidebar; it also titles the page.
   // `before: "/design/"` puts it before the app's entry there, not after the group's own.
+  // With `area: "settings"` the entry joins the Settings navigation, and its page is drawn in it.
   plugin.extend("editor.node.menu", { title: "Hello" }) // a point the app names, see below
+  // The chat: an `AssistantExtension` (`@workspace/assistant/extension`), each part optional.
+  plugin.extend("assistant", { useSuggestions: () => ["Say hello"] })
 })
 ```
 
@@ -293,6 +296,11 @@ Each is pinned by the hash of its files, so what is installed is what was read. 
 updates it on the next start; one that someone removed stays removed until then. A plugin that
 could not be fetched is tried again at the next start.
 
+A plugin kept in the app's own repository is named by its folder instead: `{"folder":
+"plugins/inside"}`. It is part of the app's code, so it is used in place, with no tag, hash or
+approval, loaded at start after the installed ones. It is not among the installed plugins. Its Python packages are the
+app's own. A container image has to copy the folder.
+
 ## Python packages
 
 Approving a plugin downloads its `python.requirements`, from the package index, into
@@ -305,3 +313,16 @@ there, else `pip`.
   not have. Two plugins wanting different versions of one package get whichever loads first.
 - The list is what is approved. The versions you pin are; what those depend on is chosen when
   installing, and the installed files are not checked against a hash as a plugin's own are.
+
+## Modules a plugin shares with others
+
+A plugin's `web/src/` file can be used by the plugins that need it, as `@<plugin>/<path>`, such as
+`@muse/api`. The owner imports it by that name and calls `share("@muse/api", Api)`; a plugin that
+uses it lists the name in `web.shared`, lists the owner in `requires` (so its script runs after),
+and is built with `pnpm build-plugin <folder> --with <owner's folder>`.
+
+## Testing a plugin kept in the app
+
+Put its tests in `plugins/<name>/tests`: `uv run pytest` in `apps/server` runs them too. A
+`conftest.py` there with `from app_fixtures import *  # noqa: F403` gives them the app, a signed-in
+admin and the other fixtures of the app's own tests.

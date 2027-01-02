@@ -1,4 +1,4 @@
-import type * as React from "react"
+import * as React from "react"
 
 import type { ChatPart } from "@workspace/assistant/use-chat"
 
@@ -26,4 +26,52 @@ export type AssistantExtension = {
   useSuggestions?: () => string[]
   /** A hook. */
   useChatContext?: () => ChatContext
+}
+
+/**
+ * Several extensions as one, such as the app's and its plugins'. Its hooks call each of
+ * theirs, so a component that uses it must be remounted when the list changes.
+ */
+export function mergeExtensions(
+  extensions: AssistantExtension[]
+): AssistantExtension {
+  const with_ = <K extends keyof AssistantExtension>(key: K) =>
+    extensions.flatMap((e) => (e[key] ? [e[key]!] : []))
+  const extras = with_("ReplyExtras")
+  const renderers = with_("renderFile")
+  const suggestions = with_("useSuggestions")
+  const contexts = with_("useChatContext")
+  return {
+    ReplyExtras: extras.length
+      ? ({ parts }) =>
+          React.createElement(
+            React.Fragment,
+            null,
+            ...extras.map((Extra) => React.createElement(Extra, { parts }))
+          )
+      : undefined,
+    renderFile: renderers.length
+      ? (block) => {
+          for (const render of renderers) {
+            const drawn = render(block)
+            if (drawn) return drawn
+          }
+          return null
+        }
+      : undefined,
+    useSuggestions: suggestions.length
+      ? function useSuggestions() {
+          return suggestions.flatMap((use) => use())
+        }
+      : undefined,
+    useChatContext: contexts.length
+      ? function useChatContext() {
+          const all = contexts.map((use) => use())
+          return {
+            current: all.find((c) => c.current)?.current,
+            references: all.flatMap((c) => c.references),
+          }
+        }
+      : undefined,
+  }
 }

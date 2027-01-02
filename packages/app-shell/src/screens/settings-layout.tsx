@@ -14,6 +14,7 @@ import {
 
 import { Button } from "@workspace/ui/components/button"
 
+import { usePluginMenu } from "@workspace/plugin-sdk/host"
 import { useAuth } from "@workspace/app-shell/auth-provider"
 import { useShell } from "@workspace/app-shell/shell"
 import type { SettingsSection } from "@workspace/app-shell/features"
@@ -36,7 +37,14 @@ export function SettingsLayout({
   const { t } = useTranslation("settings")
   const { user } = useAuth()
   const { features } = useShell()
-  const sections = [...OWN, ...features.flatMap((f) => f.settings ?? [])]
+  const sections = [
+    ...[...OWN, ...features.flatMap((f) => f.settings ?? [])].map(
+      ({ key, ...section }) => ({ ...section, title: t(`sections.${key}`) })
+    ),
+    ...usePluginMenu()
+      .filter((entry) => entry.area === "settings")
+      .map((entry) => ({ ...entry, icon: entry.icon ?? PuzzleIcon })),
+  ]
   return (
     <div className="flex flex-col gap-4 md:gap-6 lg:flex-row lg:gap-10">
       <nav
@@ -56,7 +64,7 @@ export function SettingsLayout({
               nativeButton={false}
             >
               <s.icon data-icon="inline-start" />
-              {t(`sections.${s.key}`)}
+              {s.title}
             </Button>
           )
         })}

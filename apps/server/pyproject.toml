@@ -45,5 +45,6 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# A plugin kept in the repository has its tests beside it (`app_fixtures.py` is theirs too).
+testpaths = ["tests", "../../plugins/*/tests"]
 pythonpath = ["tests"]

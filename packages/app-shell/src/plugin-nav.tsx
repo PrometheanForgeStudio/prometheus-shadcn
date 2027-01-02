@@ -19,7 +19,8 @@ import {
 
 /** Whether an entry joins one of the app's groups instead of the plugins' own. */
 export const inAppArea = (entry: { path?: string; area?: string }) =>
-  !!entry.path && (AREAS as readonly string[]).includes(entry.area ?? "")
+  !!entry.path &&
+  [...AREAS, "settings"].includes((entry.area ?? "") as string)
 
 /** Whether `pathname` is the address or one below it. */
 export const under = (address: string, pathname: string) => {

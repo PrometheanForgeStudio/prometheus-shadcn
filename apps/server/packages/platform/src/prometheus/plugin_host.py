@@ -144,6 +144,8 @@ class _Loaded:
     startup: bool = False
     """Part of the app until it stops."""
     feature: Feature | None = None
+    own: Path | None = None
+    """The folder of one of the app's own plugins."""
 
 
 class PluginHost:
@@ -188,17 +190,33 @@ class PluginHost:
                 except Exception:
                     log.exception("Plugin %s did not load", name)
         self._tell_children()
+        self._load_own()
         # In the order they were loaded.
         return [loaded.feature for loaded in self._loaded.values() if loaded.feature]
+
+    def _load_own(self) -> None:
+        """The app's own plugins, after the installed ones: they may build on those."""
+        for name, (root, manifest) in plugins.own().items():
+            if not manifest.server:
+                continue
+            with self._lock:
+                self.drop(name)
+                loaded = self._loaded[name] = _Loaded(hash="", startup=True, own=root)
+                sys.path.extend(
+                    folder
+                    for folder in plugin_paths.folders(root, self.data_dir, name)
+                    if folder not in sys.path
+                )
+                self._register(name, manifest.server.package, loaded, root, startup=True)
 
     def _tell_children(self) -> None:
         """Where processes the app starts find what startup plugins bring (see plugin_paths)."""
         found = [
             folder
             for name, loaded in self._loaded.items()
-            if loaded.startup and loaded.finder and not loaded.error
+            if loaded.startup and (loaded.finder or loaded.own) and not loaded.error
             for folder in plugin_paths.folders(
-                plugins.folder(self.data_dir) / name, self.data_dir, name
+                loaded.own or plugins.folder(self.data_dir) / name, self.data_dir, name
             )
         ]
         if not found:
@@ -311,6 +329,8 @@ class PluginHost:
 
     def get(self, name: str, seen: frozenset[str] = frozenset()) -> ASGIApp | None:
         """The plugin's routes, loading it first if need be."""
+        if (mine := self._loaded.get(name)) and mine.own:
+            return mine.app
         record = plugins.record(self.data_dir, name)
         if not record or not record["manifest"].get("server"):
             self.drop(name)
@@ -361,10 +381,19 @@ class PluginHost:
             importlib.invalidate_caches()
         loaded.finder = _Approved(names, root, record["files"])
         sys.meta_path.insert(0, loaded.finder)
+        return self._register(name, module, loaded, root, plugin.server.startup)
+
+    def _register(
+        self, name: str, module: str, loaded: _Loaded, root: Path, startup: bool
+    ) -> _Loaded:
+        """Imports the plugin and takes what its `register` gives."""
         done: dict[str, tuple[ASGIApp, ServerPlugin] | BaseException] = {}
         # A thread of its own, so that code which never returns is given up on.
         thread = threading.Thread(
-            target=self._start, args=(name, module, done), daemon=True, name=f"plugin-{name}"
+            target=self._start,
+            args=(name, module, root, startup, done),
+            daemon=True,
+            name=f"plugin-{name}",
         )
         thread.start()
         thread.join(PATIENCE_SECONDS)
@@ -384,17 +413,16 @@ class PluginHost:
                 self._tell()
         return loaded
 
-    def _start(self, name: str, module: str, done: dict) -> None:
+    def _start(self, name: str, module: str, root: Path, startup: bool, done: dict) -> None:
         try:
             handed = ServerPlugin(
                 name=name,
                 data_dir=self.data_dir / "plugin-data" / name,
-                root=plugins.folder(self.data_dir) / name,
+                root=root,
             )
             handed.data_dir.mkdir(parents=True, exist_ok=True)
             importlib.import_module(module).register(handed)
-            record = plugins.record(self.data_dir, name)
-            if handed.feature and not record["manifest"]["server"].get("startup"):
+            if handed.feature and not startup:
                 raise ValueError("A feature needs server.startup in plugin.json")
             for route in handed.router.routes:
                 path = getattr(route, "path", "")
