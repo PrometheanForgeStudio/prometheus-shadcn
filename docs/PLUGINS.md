@@ -10,6 +10,23 @@ So far a plugin can bring web code (pages, menu entries, slots and replaced page
 code (routes, assistant tools and events). What else a manifest says, such as `engine` in an app
 with the engine, is read by the app's own packages.
 
+## A plugin in a folder
+
+One repository can hold several plugins, each in its own folder with its own `plugin.json`. Name
+the folder after a `#`:
+
+```
+https://github.com/owner/repo#plugins/script
+```
+
+Only that folder's files are downloaded, shown, approved and installed, so a plugin has to carry
+everything it needs. The other files' contents stay on the server, where it can leave them out
+(GitHub can; otherwise all is fetched and the folder kept). The address works wherever one is
+given: Settings → Plugins, `requires`, `app.json` and `pin-plugin`.
+
+A tag belongs to the repository, so each plugin in it is released as `<name>-v<version>`. That is
+also the tag `requires` asks for by default where the address names a folder.
+
 ## `plugin.json`
 
 ```json
@@ -33,7 +50,7 @@ with the engine, is read by the app's own packages.
 - `version`: `major.minor.patch`.
 - `sdk`: the plugin SDK it is written against. The app has 1.
 - `requires`: plugins it needs, of the same major version and at least this one. Those not
-  installed are fetched from their `address`, at `ref` or else the tag `v<version>`, and listed
+  installed are fetched from their `address`, at `ref` or else the tag `v<version>` (see above for a folder), and listed
   with everything they need; one approval installs them all. Without an `address` it has to be
   installed first. Where no one version would do for all that need it, nothing is installed.
 - `python.requirements`: packages its server or engine code imports, each at one version

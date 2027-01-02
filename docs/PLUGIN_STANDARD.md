@@ -7,6 +7,26 @@ and does; this says how every plugin is written, so that one looks like the next
 plugin into an app of its own. The app still loads packages at a plugin's root, as plugins made
 before this standard have them.
 
+## One plugin or several in a repository
+
+A repository is one plugin, with `plugin.json` at its root, or holds several, each in a folder of
+`plugins/` named after it:
+
+```
+<repository>/
+  README.md
+  LICENSE
+  plugins/
+    <name>/          one plugin, laid out as below
+    <other-name>/
+```
+
+Each is installed on its own, by the address `<repository address>#plugins/<name>`, and only its
+folder is downloaded. So each has all of the layout below, its own `LICENSE` included, and uses no
+file outside its folder. Below, a plugin's root is that folder.
+
+Share a repository when the plugins belong to one project; a separate project gets its own.
+
 ## Layout
 
 The top level mirrors an app's `apps/server` and `apps/web`.
@@ -35,8 +55,8 @@ The top level mirrors an app's `apps/server` and `apps/web`.
 
 ## Names
 
-- The plugin's `name`, its repository and its folder are the same: lower-case letters, digits and
-  dashes.
+- The plugin's `name` and its folder are the same: lower-case letters, digits and dashes. A
+  repository with one plugin has that name too.
 - Python packages start with that name, dashes as underscores: `<name>` for the core library,
   `<name>_server` for what the app loads. Packages of a `startup` plugin share one namespace, so a
   generic one (`server`, `engine`, `common`) is not allowed, in any plugin.
@@ -60,11 +80,13 @@ The top level mirrors an app's `apps/server` and `apps/web`.
 
 - `plugin.json` has `name`, `title`, `version`, `description` and `licence`; `requires` names each
   needed plugin with its `address`.
-- A release is the tag `v<version>`, with the same version in `plugin.json` and `CHANGELOG.md`.
+- A release is the tag `v<version>`, or `<name>-v<version>` where the repository holds several
+  plugins, so that each is released by itself. The same version is in `plugin.json` and
+  `CHANGELOG.md`.
 - Dependencies between plugins point one way. Each plugin's `AGENTS.md` says what belongs in it and
   what it depends on.
 
 ## Checks
 
-- The tests run from the repository's root.
+- The tests run from the plugin's root.
 - `check-plugin` passes before a release.
