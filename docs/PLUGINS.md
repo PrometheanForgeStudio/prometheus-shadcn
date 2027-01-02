@@ -4,6 +4,23 @@ A plugin is a Git repository with a `plugin.json` at its root. An admin installs
 Settings → Plugins from its address and a **tag or commit** (a branch moves, so it is refused).
 A local repository's folder works as an address, for development.
 
+## A plugin in a folder
+
+One repository can hold several plugins, each in its own folder with its own `plugin.json`. Name
+the folder after a `#`:
+
+```
+https://github.com/owner/repo#plugins/script
+```
+
+Only that folder's files are downloaded, shown, approved and installed, so a plugin has to carry
+everything it needs. The other files' contents stay on the server, where it can leave them out
+(GitHub can; otherwise all is fetched and the folder kept). The address works wherever one is
+given: Settings → Plugins, `requires`, `app.json` and `pin-plugin`.
+
+A tag belongs to the repository, so one tag covers all its plugins. Where a plugin's version is
+not the tag's, give `ref` in `requires`: the default is the tag `v<version>`.
+
 So far a plugin can bring web code (pages, menu entries, slots and replaced pages) and server
 code (routes, assistant tools and events). What else a manifest says, such as `engine` in an app
 with the engine, is read by the app's own packages.
