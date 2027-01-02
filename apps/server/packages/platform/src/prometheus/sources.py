@@ -121,6 +121,12 @@ def _check_out_folder(repo: Path, commit: str, folder: str, into: Path) -> None:
     listed = git("ls-tree", "-d", "--name-only", commit, "--", f":(literal){folder}", cwd=repo)
     if not listed:
         raise SourceError(f"There is no folder {folder} in that repository")
+    # Fetched here in one go: Git for Windows cannot read what a checkout fetches on its own.
+    listed = git("rev-list", "--objects", "--missing=print", f"{commit}:{folder}", cwd=repo)
+    missing = [line[1:] for line in listed.splitlines() if line.startswith("?")]
+    fetch_only = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--filter=blob:none"]
+    for start in range(0, len(missing), 500):  # a Windows command line is not endless
+        git(*fetch_only, "origin", *missing[start : start + 500], cwd=repo)
     git("checkout", "--quiet", commit, "--", f":(literal){folder}", cwd=repo)
     if into.exists():
         into.rmdir()  # Windows does not rename onto an empty folder
