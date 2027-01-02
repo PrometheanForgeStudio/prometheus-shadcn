@@ -33,11 +33,7 @@ def remove(path: Path) -> None:
 
 
 def git(*args: str, cwd: Path) -> str:
-    env = {
-        **os.environ,
-        "GIT_TERMINAL_PROMPT": "0",
-        "GIT_ALLOW_PROTOCOL": "https:ssh:file",
-    }
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_ALLOW_PROTOCOL": "https:ssh:file"}
     try:
         done = subprocess.run(
             # No links: what is fetched is only the files in its folder.
