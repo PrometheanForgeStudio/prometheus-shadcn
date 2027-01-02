@@ -50,7 +50,10 @@
     "background": "Background: {{background}}",
     "playPause": "Play or pause",
     "nextFinish": "Next finish",
-    "previousFinish": "Previous finish"
+    "previousFinish": "Previous finish",
+    "objects": "Show or hide the object list",
+    "hideSelected": "Hide or show the selected object",
+    "isolateSelected": "Show only the selected object"
   },
   "present": "Present",
   "stopPresenting": "Stop presenting",
@@ -78,5 +81,27 @@
     "none": "none",
     "unnamed": "(unnamed)"
   },
-  "divider": "Divider between the two versions"
+  "divider": "Divider between the two versions",
+  "outliner": {
+    "title": "Objects",
+    "filter": "Filter objects",
+    "showAll": "Show all",
+    "collapse": "Collapse {{name}}",
+    "expand": "Expand {{name}}",
+    "isolate": "Show only {{name}}",
+    "hide": "Hide {{name}}",
+    "type": "Type",
+    "position": "Position",
+    "rotation": "Rotation",
+    "scale": "Scale",
+    "size": "Size (m)",
+    "triangles": "Triangles",
+    "types": {
+      "group": "Group",
+      "mesh": "Mesh",
+      "bone": "Bone",
+      "light": "Light",
+      "camera": "Camera"
+    }
+  }
 }
