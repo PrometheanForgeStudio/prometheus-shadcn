@@ -15,7 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
-VERSION_TAG = re.compile(r"v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
+# `v1.2.0`, or `name-v1.2.0` where one repository releases several things.
+VERSION_TAG = re.compile(r"(?:([a-z0-9][a-z0-9-]*)-v|v?)(\d{1,6})\.(\d{1,6})\.(\d{1,6})")
 
 
 class SourceError(ValueError):
@@ -133,14 +134,17 @@ def _check_out_folder(repo: Path, commit: str, folder: str, into: Path) -> None:
     (repo / folder).rename(into)
 
 
-def _version(tag: str) -> tuple[int, ...] | None:
+def _version(tag: str) -> tuple[str, tuple[int, ...]] | None:
+    """(what a version tag releases, its version). The first is "" for a plain `v1.2.0`."""
     found = VERSION_TAG.fullmatch(tag)
-    return tuple(int(part) for part in found.groups()) if found else None
+    if not found:
+        return None
+    return found[1] or "", tuple(int(part) for part in found.groups()[1:])
 
 
 def latest(address: str, ref: str, cwd: Path) -> tuple[str, str]:
     """(commit, ref) that `ref` stands for now. A version tag stands for the newest version
-    tag, a branch or another tag for where it points, a commit for itself."""
+    tag of the same name, a branch or another tag for where it points, a commit for itself."""
     address, _folder = split(address)  # tags and branches are the whole repository's
     _refuse_options(address, ref)
     if COMMIT.fullmatch(ref):
@@ -155,8 +159,9 @@ def latest(address: str, ref: str, cwd: Path) -> tuple[str, str]:
     # An annotated tag's own line is the tag object; the `^{}` line is its commit.
     tags = {tag: found.get(f"refs/tags/{tag}^{{}}", commit) for tag, commit in tags.items()}
     if ref in tags:
-        if _version(ref):
-            ref = max((tag for tag in tags if _version(tag)), key=_version)
+        if wanted := _version(ref):
+            same = {tag: found for tag in tags if (found := _version(tag))}
+            ref = max((t for t in same if same[t][0] == wanted[0]), key=lambda t: same[t][1])
         return tags[ref], ref
     if commit := found.get(f"refs/heads/{ref}"):
         return commit, ref

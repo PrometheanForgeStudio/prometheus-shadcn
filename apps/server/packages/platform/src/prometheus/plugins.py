@@ -58,7 +58,8 @@ class PluginRequirement(BaseModel):
     address: str = ""
     """Where to get it. Without one it has to be installed first."""
     ref: str = ""
-    """The tag or commit to get. By default the tag `v<version>`."""
+    """The tag or commit to get. By default the tag `v<version>`, or `<name>-v<version>` where
+    the address names a folder."""
 
 
 class PluginWeb(BaseModel):
@@ -289,6 +290,13 @@ def _stage(staging: Path, number: int, address: str, ref: str) -> _Staged:
     return _Staged(manifest, digest, len(files), size, source, place)
 
 
+def _release(need: PluginRequirement) -> str:
+    """The tag of the oldest version that will do."""
+    tag = f"v{need.version}"
+    # Plugins that share a repository are released one by one.
+    return f"{need.name}-{tag}" if sources.split(need.address)[1] else tag
+
+
 def _gather(data_dir: Path, staging: Path, root: _Staged) -> tuple[list[_Staged], list]:
     """(`root` and what it needs that is not here, what has no address to get it from).
     Raises when no one version of a plugin would do for all that need it."""
@@ -318,7 +326,7 @@ def _gather(data_dir: Path, staging: Path, root: _Staged) -> tuple[list[_Staged]
         number += 1
         if number >= MAX_PLUGINS:
             raise PluginError(f"It needs more than {MAX_PLUGINS} plugins")
-        found = _stage(staging, number, need.address, need.ref or f"v{need.version}")
+        found = _stage(staging, number, need.address, need.ref or _release(need))
         got = found.manifest
         if got.name != need.name or not _meets(got.version, need):
             raise PluginError(

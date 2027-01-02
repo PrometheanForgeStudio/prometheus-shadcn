@@ -81,3 +81,25 @@ def test_each_plugin_of_a_repository_installs_by_itself(repo: Path, tmp_path: Pa
         assert (plan.name, plan.files) == (name, 1)
         assert plugins.install(data, plan.hash) == [name]
     assert sorted(p.name for p in plugins.installed(data)) == ["comics", "script"]
+
+
+def test_a_version_tag_follows_only_its_own_plugin(repo: Path, tmp_path: Path) -> None:
+    for tag in ("script-v1.0.0", "script-v1.1.0", "comics-v2.0.0", "v3.0.0"):
+        git(repo, "commit", "--quiet", "--allow-empty", "-m", tag)
+        git(repo, "tag", tag)
+    address = f"{repo}#plugins/script"
+    assert sources.latest(address, "script-v1.0.0", tmp_path)[1] == "script-v1.1.0"
+    assert sources.latest(str(repo), "v1", tmp_path)[1] == "v1"
+    assert sources.latest(str(repo), "v3.0.0", tmp_path)[1] == "v3.0.0"
+
+
+def test_a_folder_plugin_is_required_by_its_own_tag(repo: Path, tmp_path: Path) -> None:
+    need = {"name": "script", "version": "1.0.0", "address": f"{repo}#plugins/script"}
+    manifest = {"name": "comics", "title": "Comics", "version": "1.0.0", "requires": [need]}
+    (repo / "plugins" / "comics" / "plugin.json").write_text(json.dumps(manifest))
+    git(repo, "add", "-A")
+    git(repo, "commit", "--quiet", "-m", "needs script")
+    git(repo, "tag", "comics-v1.0.0")
+    git(repo, "tag", "script-v1.0.0")
+    plan = plugins.inspect(tmp_path / "data", f"{repo}#plugins/comics", "comics-v1.0.0")
+    assert [(p.name, p.ref) for p in plan.also] == [("script", "script-v1.0.0")]
